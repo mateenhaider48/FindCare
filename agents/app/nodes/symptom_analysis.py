@@ -117,7 +117,14 @@ Rules:
 Allowed specialties (name: what it covers):
 {SPECIALTY_GUIDE}
 
-Conversation history:
+Already recorded from earlier turns (do not repeat these, even in other
+words; add only what is new):
+Symptoms: {state.get("symptoms") or []}
+Duration: {state.get("duration")}
+Severity: {state.get("severity")}
+Associated symptoms: {state.get("associated_symptoms") or []}
+
+Conversation history (latest messages):
 {conversation_history}
 
 Latest patient message:

@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, String
+from sqlalchemy import JSON, DateTime, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.app.db.database import Base
@@ -36,6 +36,13 @@ class Conversation(Base):
         default=datetime.utcnow,
         onupdate=datetime.utcnow,
         nullable=False,
+    )
+
+    # What the doctors have learnt so far (symptoms, duration, severity...),
+    # kept between turns because the doctors only reread the latest messages.
+    clinical_state: Mapped[dict | None] = mapped_column(
+        JSON,
+        nullable=True,
     )
 
     messages = relationship(

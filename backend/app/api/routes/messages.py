@@ -16,6 +16,15 @@ from agents.app.graph.builder import app
 
 logger = logging.getLogger(__name__)
 
+# Graph state kept on the conversation between turns.
+CLINICAL_STATE_KEYS = (
+    "symptoms",
+    "duration",
+    "severity",
+    "associated_symptoms",
+    "red_flags",
+)
+
 router = APIRouter(
     prefix="/api/conversations",
     tags=["Messages"],
@@ -92,15 +101,18 @@ def create_user_message(
         None,
     )
 
+    # What earlier turns learnt; the doctors only reread the latest messages.
+    known = conversation.clinical_state or {}
+
     # Create state for FindCare graph
     state = {
         "messages": langchain_messages,
-        "symptoms": [],
+        "symptoms": list(known.get("symptoms") or []),
         "new_symptoms": [],
-        "duration": None,
-        "severity": None,
-        "associated_symptoms": [],
-        "red_flags": [],
+        "duration": known.get("duration"),
+        "severity": known.get("severity"),
+        "associated_symptoms": list(known.get("associated_symptoms") or []),
+        "red_flags": list(known.get("red_flags") or []),
         "is_emergency": False,
         "specialty": None,
         "preferred_specialty": message_data.specialty,
@@ -143,6 +155,10 @@ def create_user_message(
             agent_messages.append(agent_message)
 
         conversation.updated_at = now
+        conversation.clinical_state = {
+            key: result.get(key)
+            for key in CLINICAL_STATE_KEYS
+        }
         db.commit()
     except Exception:
         logger.exception("Agent failed for conversation %s", conversation.id)
