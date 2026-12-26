@@ -6,19 +6,10 @@ from agents.app.llm import llm
 from agents.app.schemas.state import MedicalState
 
 
-ALLOWED_SPECIALTIES = {
-    "cardiology", "neurology", "pulmonology", "gastroenterology",
-    "nephrology", "urology", "endocrinology", "dermatology",
-    "orthopedics", "rheumatology", "ophthalmology", "ent",
-    "gynecology", "pediatrics", "psychiatry", "hematology",
-    "oncology", "hepatology", "vascular_surgery",
-    "allergy_immunology", "infectious_disease", "neurosurgery",
-    "general", "obstetrics", "emergency_medicine", "general_surgery",
-    "clinical_psychology", "neonatology", "geriatrics", "andrology",
-    "addiction_medicine", "clinical_pharmacy", "sleep_medicine",
-    "pain_medicine", "toxicology", "nutrition", "rehabilitation",
-    "dentist",
-}
+from agents.app.graph.routers import SPECIALTY_NODES
+
+# Every specialty the router can send to a graph node.
+ALLOWED_SPECIALTIES = set(SPECIALTY_NODES)
 
 
 def _parse_json(content: str) -> dict:
