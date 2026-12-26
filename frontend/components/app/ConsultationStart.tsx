@@ -32,8 +32,11 @@ const DURATIONS = ["Today", "A few days", "A week or more", "Over a month"];
  */
 export default function ConsultationStart({
   doctorKey,
+  voiceFirst = false,
 }: {
   doctorKey?: string;
+  /** Opened from "Talk by voice": talking is the main action. */
+  voiceFirst?: boolean;
 }) {
   const router = useRouter();
   const specialist = DOCTORS.find((d) => d.key === doctorKey);
@@ -80,6 +83,8 @@ export default function ConsultationStart({
     if (specialist) params.set("doctor", specialist.key);
     if (opening) params.set("q", opening);
     if (conversationId) params.set("c", String(conversationId));
+    // "Just talk": the session opens with the microphone already on.
+    if (skipForm) params.set("voice", "1");
     router.push(`${site.routes.session}${params.size ? `?${params}` : ""}`);
   };
 
@@ -106,7 +111,7 @@ export default function ConsultationStart({
               onChange={(e) => setText(e.target.value)}
               rows={4}
               placeholder="e.g. I have had a fever and a sore throat for three days."
-              className="w-full resize-none rounded-xl border border-line bg-white p-4 text-sm text-ink placeholder:text-muted focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-primary/30"
+              className="w-full resize-none rounded-2xl border border-white/90 bg-white/70 p-4 text-sm text-ink shadow-[inset_0_1px_2px_rgb(15_37_64/0.04)] placeholder:text-muted focus-visible:border-primary focus-visible:bg-white focus-visible:outline-2 focus-visible:outline-primary/30"
             />
             <div className="mt-3 flex flex-wrap gap-2">
               {CHIPS.map((c) => (
@@ -114,7 +119,7 @@ export default function ConsultationStart({
                   key={c}
                   type="button"
                   onClick={() => addChip(c)}
-                  className="rounded-full border border-line px-3 py-1.5 text-xs font-medium text-slate transition-colors hover:border-primary hover:bg-primary-soft hover:text-primary"
+                  className="rounded-full border border-white/90 bg-white/55 px-3 py-1.5 text-xs font-medium text-slate transition-colors hover:border-primary/40 hover:bg-primary-soft hover:text-primary"
                 >
                   + {c}
                 </button>
@@ -137,7 +142,7 @@ export default function ConsultationStart({
                     "rounded-full border px-4 py-2 text-sm font-medium transition-colors",
                     duration === d
                       ? "border-primary bg-primary text-white"
-                      : "border-line text-slate hover:bg-mist",
+                      : "border-white/90 bg-white/55 text-slate hover:bg-white",
                   )}
                 >
                   {d}
@@ -190,26 +195,31 @@ export default function ConsultationStart({
           </div>
         )}
 
-        <div className="flex flex-wrap gap-3">
-          <Button type="submit" size="lg" disabled={text.trim().length < 3 || starting}>
-            {starting ? "Starting..." : flagged ? "Continue anyway" : `Start with ${doctorName}`}
+        <div className={cn("flex flex-wrap gap-3", voiceFirst && "flex-row-reverse justify-end")}>
+          <Button
+            type="submit"
+            size="lg"
+            variant={voiceFirst ? "glass" : "primary"}
+            disabled={text.trim().length < 3 || starting}
+          >
+            {starting ? "Starting..." : flagged ? "Continue anyway" : voiceFirst ? "Type it instead" : `Start with ${doctorName}`}
             <ArrowRight className="size-4" />
           </Button>
           <Button
             type="button"
             size="lg"
-            variant="secondary"
+            variant={voiceFirst ? "primary" : "glass"}
             disabled={starting}
             onClick={() => start(true)}
           >
-            <Mic className="size-4" />
-            Just talk instead
+            <Mic className={cn("size-4", !voiceFirst && "text-primary")} />
+            {voiceFirst ? `Start talking to ${doctorName}` : "Just talk instead"}
           </Button>
         </div>
       </form>
 
       <Card className="flex flex-col items-center self-start text-center">
-        <div className="h-52 w-full overflow-hidden rounded-2xl bg-[radial-gradient(120%_90%_at_50%_100%,#c3e1ff_0%,#e3f0ff_55%,#f3f8ff_100%)] pt-4">
+        <div className="h-52 w-full overflow-hidden rounded-2xl bg-[radial-gradient(120%_90%_at_50%_100%,#c3e1ff_0%,#e3f0ff_55%,rgb(255_255_255/0.5)_100%)] pt-4 ring-1 ring-white">
           <DoctorAvatar
             {...(specialist?.avatar ?? JUNIOR_DOCTOR.avatar)}
             state="listening"
@@ -224,7 +234,7 @@ export default function ConsultationStart({
             ? `${specialist.field} · AI specialist`
             : JUNIOR_DOCTOR.role}
         </p>
-        <p className="mt-4 flex items-start gap-2 rounded-xl bg-mist p-3 text-left text-xs leading-relaxed text-slate">
+        <p className="mt-4 flex items-start gap-2 rounded-2xl bg-white/60 p-3 text-left text-xs leading-relaxed text-slate ring-1 ring-white">
           <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" />
           Red flags are checked first. If anything sounds urgent, a senior
           doctor reviews your case.

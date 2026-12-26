@@ -8,8 +8,8 @@ import { requireUser } from "@/lib/session";
 export const metadata: Metadata = { title: "Consultation in progress" };
 
 /** Full-screen live consultation (no app sidebar). */
-export default async function SessionPage({ searchParams }: { searchParams: Promise<{ doctor?: string; q?: string; c?: string }> }) {
-  const { doctor: key, q, c } = await searchParams;
+export default async function SessionPage({ searchParams }: { searchParams: Promise<{ doctor?: string; q?: string; c?: string; voice?: string }> }) {
+  const { doctor: key, q, c, voice } = await searchParams;
   const { name: patient } = await requireUser();
   const conversationId = c && /^\d+$/.test(c) ? Number(c) : undefined;
   const specialist = DOCTORS.find((d) => d.key === key);
@@ -27,5 +27,5 @@ export default async function SessionPage({ searchParams }: { searchParams: Prom
   // Server component, rendered once per request: the session starts now.
   // eslint-disable-next-line react-hooks/purity
   const startedAt = Date.now();
-  return <SessionScreen doctor={doctor} patient={patient} opening={q} startedAt={startedAt} conversationId={conversationId} />;
+  return <SessionScreen doctor={doctor} patient={patient} opening={q} startedAt={startedAt} conversationId={conversationId} autoVoice={voice === "1"} />;
 }

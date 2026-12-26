@@ -83,12 +83,15 @@ export default function SessionScreen({
   opening,
   startedAt,
   conversationId,
+  autoVoice = false,
 }: {
   doctor: SessionDoctor;
   patient: string;
   opening?: string;
   startedAt: number;
   conversationId?: number;
+  /** Start with voice on (the patient chose "Just talk"). */
+  autoVoice?: boolean;
 }) {
   const router = useRouter();
   const first = patient.split(" ")[0];
@@ -131,10 +134,10 @@ export default function SessionScreen({
   // The real agent decides the flow; the patient ends the session manually.
   const done = false;
   // Voice mode: the microphone listens hands-free and replies are read aloud.
-  const [voiceOn, setVoiceOn] = useState(false);
+  const [voiceOn, setVoiceOn] = useState(autoVoice);
   const [transcribing, setTranscribing] = useState(false);
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
-  const voiceRef = useRef(false);
+  const voiceRef = useRef(autoVoice);
   const { speak, stop: stopSpeaking } = useSpeech();
   const [paused, setPaused] = useState(false);
   const [input, setInput] = useState("");
