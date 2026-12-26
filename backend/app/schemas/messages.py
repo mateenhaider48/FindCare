@@ -18,6 +18,7 @@ class MessageResponse(BaseModel):
     conversation_id: int
     role: MessageRole
     content: str
+    specialty: str | None = None
     created_at: UTCDateTime
 
     model_config = ConfigDict(

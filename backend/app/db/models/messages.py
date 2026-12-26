@@ -40,6 +40,13 @@ class Message(Base):
         nullable=False,
     )
 
+    # For agent replies: the specialty of the AI doctor who answered
+    # (e.g. "cardiology"). Null for patient messages and older replies.
+    specialty: Mapped[str | None] = mapped_column(
+        String(50),
+        nullable=True,
+    )
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime,
         default=datetime.utcnow,

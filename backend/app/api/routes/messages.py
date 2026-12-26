@@ -119,6 +119,11 @@ def create_user_message(
         conversation_id=conversation.id,
         role=MessageRole.AGENT,
         content=agent_response,
+        specialty=(
+            "emergency_medicine"
+            if result.get("is_emergency")
+            else result.get("specialty")
+        ),
     )
 
     db.add(agent_message)
