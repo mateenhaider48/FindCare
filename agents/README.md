@@ -45,6 +45,12 @@ Rebuild an index after adding or replacing a PDF (from the repo root):
 backend/.venv/Scripts/python.exe -m agents.scripts.ingest cardiology
 ```
 
+Indexes made before `ingest.py` (no `index.json` inside) still work but
+hold page layout noise (book index pages, headers, page numbers). Rebuilt
+clean, the eval improved from hit@4 0.96 / mrr 0.85 to 0.98 / 0.87. To
+rebuild all 22 books (about 45 minutes on a laptop CPU), run the command
+above with no book names.
+
 ## Measuring changes
 
 `eval/cases.jsonl` holds 66 patient messages in Roman Urdu with the right
