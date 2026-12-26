@@ -120,6 +120,21 @@ class Book:
 # Data folder of a specialty whose name differs from its folder.
 _FOLDERS = {"gynecology": "gynaecology"}
 
+# Specialties without a book of their own read the closest ones.
+BORROWED: dict[str, tuple[str, ...]] = {
+    "addiction_medicine": ("psychiatry",),
+    "andrology": ("urology",),
+    "clinical_psychology": ("psychiatry",),
+    "emergency_medicine": ("cardiology", "pulmonology", "neurology"),
+    "general_surgery": ("gastroenterology", "vascular_surgery"),
+    "geriatrics": ("neurology", "cardiology"),
+    "neonatology": ("pediatrics",),
+    "nutrition": ("endocrinology", "gastroenterology"),
+    "obstetrics": ("gynecology",),  # the gynaecology book covers pregnancy
+    "pain_medicine": ("orthopedics", "rheumatology", "neurology"),
+    "rehabilitation": ("orthopedics", "neurology"),
+    "sleep_medicine": ("pulmonology", "psychiatry", "neurology"),
+}
 _books: dict[str, Book | None] = {}
 _locks: dict[str, threading.Lock] = {}
 _locks_guard = threading.Lock()
@@ -143,16 +158,25 @@ def book(specialty: str) -> Book | None:
     return _books[specialty]
 
 
-def search(specialty: str, query: str, k: int = 4) -> list[Document]:
-    """Top passages for a query from a specialty's book.
+def books_for(specialty: str) -> list[str]:
+    """The specialties whose books answer for this one: its own, else borrowed."""
+    if book(specialty):
+        return [specialty]
+    return [s for s in BORROWED.get(specialty, ()) if book(s)]
 
-    [] when nothing matches well enough, or the specialty has no book.
+
+def search(specialty: str, query: str, k: int = 4) -> list[Document]:
+    """Top passages for a query from a specialty's book (or borrowed books).
+
+    [] when nothing matches well enough, or there is no book to read.
     The same search the specialists run.
     """
-    b = book(specialty)
-    if not b or not query.strip():
+    if not query.strip():
         return []
-    lists = [b.vector(query), b.keyword(query)]
+    lists = []
+    for name in books_for(specialty):
+        b = book(name)
+        lists += [b.vector(query), b.keyword(query)]
 
     fused: dict[str, float] = {}
     by_text: dict[str, Document] = {}

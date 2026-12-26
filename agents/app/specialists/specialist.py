@@ -15,7 +15,7 @@ from agents.app.llm import llm
 from agents.app.prompts import REPLY_STYLE
 from agents.app.text import finalize_reply
 from agents.app.nodes.triage import handoff_intro
-from agents.app.rag.rag import NO_REFERENCE_NOTE, search
+from agents.app.rag.rag import NO_REFERENCE_NOTE, books_for, search
 from agents.app.schemas.state import MedicalState
 from agents.app.specialists.profiles import PROFILES, Profile
 
@@ -25,7 +25,11 @@ def _bullets(items) -> str:
 
 
 def build_prompt(
-    profile: Profile, state: MedicalState, reference: str, intro: str = ""
+    profile: Profile,
+    state: MedicalState,
+    reference: str,
+    intro: str = "",
+    source: str = "",
 ) -> str:
     warning = (
         _bullets(profile.warning_signs)
@@ -84,7 +88,7 @@ Associated symptoms: {state.get("associated_symptoms")}
 Conversation so far:
 {format_conversation(state["messages"])}
 
-Reference text from {profile.title} books:
+Reference text from {source or profile.title + " books"}:
 {reference}
 
 {REPLY_STYLE}
@@ -128,7 +132,13 @@ def make_specialist(specialty: str) -> Callable[[MedicalState], dict]:
 
         intro = f"\n{handoff_intro(specialty)}\n" if state.get("handoff") else ""
         start = time.perf_counter()
-        response = llm.invoke(build_prompt(profile, state, reference, intro))
+        borrowed = [b for b in books_for(specialty) if b != specialty]
+        source = (
+            "related books (" + ", ".join(PROFILES[b].title for b in borrowed) + ")"
+            if borrowed
+            else ""
+        )
+        response = llm.invoke(build_prompt(profile, state, reference, intro, source))
         print(f"[TIMING] {specialty} LLM: {time.perf_counter() - start:.2f}s")
         reply = finalize_reply(response.content, latest_patient_message(state["messages"]))
         return {"final_response": reply}
