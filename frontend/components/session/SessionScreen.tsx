@@ -24,6 +24,7 @@ import { API_URL } from "@/lib/auth";
 const needsReview = (t: string) => [...RED_FLAGS, ...REVIEW_FLAGS].some((f) => t.toLowerCase().includes(f));
 import { site } from "@/lib/site";
 import { cn } from "@/lib/utils";
+import { useMicrophone, useSpeech } from "./useVoice";
 
 export type SessionDoctor = {
   name: string;
@@ -129,7 +130,12 @@ export default function SessionScreen({
   const [reviewAt, setReviewAt] = useState<number | null>(null);
   // The real agent decides the flow; the patient ends the session manually.
   const done = false;
-  const [muted, setMuted] = useState(false);
+  // Voice mode: the microphone listens hands-free and replies are read aloud.
+  const [voiceOn, setVoiceOn] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  const voiceRef = useRef(false);
+  const { speak, stop: stopSpeaking } = useSpeech();
   const [paused, setPaused] = useState(false);
   const [input, setInput] = useState("");
   const [now, setNow] = useState(startedAt);
@@ -189,7 +195,12 @@ export default function SessionScreen({
       const reply: string = data?.agent_message?.content ?? "Sorry, I couldn't process that. Please try again.";
       setMsgs((m) => [...m, { id: ++idRef.current, from: "doctor", text: reply, at: Date.now() }]);
       setState("speaking");
-      later(() => setState("listening"), Math.min(5000, 1200 + reply.length * 20));
+      if (voiceRef.current) {
+        // Listen again only once the doctor has finished talking.
+        speak(reply, { onDone: () => setState("listening") });
+      } else {
+        later(() => setState("listening"), Math.min(5000, 1200 + reply.length * 20));
+      }
     } catch (error) {
       const detail = error instanceof Error && error.message ? error.message : "I'm having trouble reaching the clinic right now.";
       setMsgs((m) => [
@@ -231,6 +242,56 @@ export default function SessionScreen({
     askAgent(text);
   };
 
+  // One recorded utterance -> text -> a normal chat message.
+  const handleUtterance = async (audio: Blob) => {
+    setTranscribing(true);
+    setVoiceNote(null);
+    try {
+      const response = await fetch(`${API_URL}/api/voice/transcribe`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": audio.type.split(";")[0] || "audio/webm" },
+        body: audio,
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(typeof data?.detail === "string" ? data.detail : "");
+      const text = typeof data?.text === "string" ? data.text.trim() : "";
+      if (text) send(text);
+      else setVoiceNote("I didn't catch that. Please say it again.");
+    } catch (error) {
+      setVoiceNote(
+        error instanceof Error && error.message ? error.message : "I couldn't hear you clearly. Please try again or type.",
+      );
+    } finally {
+      setTranscribing(false);
+    }
+  };
+
+  const mic = useMicrophone({
+    enabled: voiceOn,
+    active: voiceOn && state === "listening" && !paused && !transcribing,
+    onUtterance: handleUtterance,
+  });
+
+  const toggleVoice = () => {
+    const on = !voiceOn;
+    voiceRef.current = on;
+    setVoiceOn(on);
+    setVoiceNote(null);
+    if (!on) {
+      stopSpeaking();
+      if (state === "speaking") setState("listening");
+    }
+  };
+
+  const togglePause = () => {
+    if (!paused) {
+      stopSpeaking();
+      if (state === "speaking") setState("listening");
+    }
+    setPaused((p) => !p);
+  };
+
   // The transcript is already saved in the DB turn by turn, so ending just
   // opens the saved consultation.
   const end = () => {
@@ -244,15 +305,24 @@ export default function SessionScreen({
   const elapsed = Math.max(0, Math.floor((now - startedAt) / 1000));
   const caption = paused
     ? "Paused"
-    : muted
-      ? "Microphone muted"
-      : state === "thinking"
-        ? `${doctor.short} is thinking…`
-        : state === "speaking"
-          ? `${doctor.short} is speaking`
-          : done
-            ? "Session complete"
-            : "Listening…";
+    : state === "thinking"
+      ? `${doctor.short} is thinking…`
+      : state === "speaking"
+        ? `${doctor.short} is speaking`
+        : transcribing
+          ? "Got it, one moment…"
+          : !voiceOn
+            ? "Tap the mic to talk, or type in the chat"
+            : mic === "blocked"
+              ? "Microphone blocked. Allow it in your browser, then tap the mic again."
+              : mic === "unsupported"
+                ? "Voice isn't supported in this browser. Please type instead."
+                : mic === "starting"
+                  ? "Turning on the microphone…"
+                  : mic === "hearing"
+                    ? "Listening… go on"
+                    : (voiceNote ?? "Listening… speak whenever you're ready");
+  const micLive = voiceOn && (mic === "waiting" || mic === "hearing");
 
   return (
     <div className="grid h-dvh gap-3 overflow-hidden bg-page p-3 lg:grid-cols-[270px_1fr_380px]">
@@ -484,23 +554,26 @@ export default function SessionScreen({
             </button>
             <button
               type="button"
-              onClick={() => setMuted((m) => !m)}
-              aria-pressed={muted}
-              aria-label={muted ? "Unmute microphone" : "Mute microphone"}
+              onClick={toggleVoice}
+              aria-pressed={voiceOn}
+              aria-label={voiceOn ? "Turn voice off" : "Talk to the doctor"}
               className={cn(
-                "flex size-16 items-center justify-center rounded-full text-white shadow-[0_14px_30px_-10px_rgba(62,142,222,0.8)] transition-colors",
-                muted ? "bg-slate" : "bg-primary hover:bg-primary-hover",
+                "relative flex size-16 items-center justify-center rounded-full text-white shadow-[0_14px_30px_-10px_rgba(62,142,222,0.8)] transition-colors",
+                micLive ? "bg-primary hover:bg-primary-hover" : "bg-slate hover:bg-ink",
               )}
             >
-              {muted ? (
-                <MicOff className="size-6" />
+              {mic === "hearing" && !paused && (
+                <span aria-hidden className="absolute inset-0 animate-ping rounded-full bg-primary/40" />
+              )}
+              {voiceOn ? (
+                <Mic className="relative size-6" />
               ) : (
-                <Mic className="size-6" />
+                <MicOff className="relative size-6" />
               )}
             </button>
             <button
               type="button"
-              onClick={() => setPaused((p) => !p)}
+              onClick={togglePause}
               aria-pressed={paused}
               aria-label={paused ? "Resume consultation" : "Pause consultation"}
               className="flex size-11 items-center justify-center rounded-full bg-white text-slate shadow-sm hover:text-primary"
@@ -513,7 +586,7 @@ export default function SessionScreen({
             </button>
           </div>
           <p className="mt-2.5 text-xs text-muted">
-            Tap to mute or type in the chat
+            {voiceOn ? "Tap the mic to turn voice off" : "Tap the mic to talk or type in the chat"}
           </p>
         </div>
       </section>
