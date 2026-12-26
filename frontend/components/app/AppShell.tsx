@@ -7,7 +7,7 @@ import AppBackdrop from "@/components/app/AppBackdrop";
 import Logo from "@/components/brand/Logo";
 import { signOut } from "@/lib/auth-client";
 import { site } from "@/lib/site";
-import { cn } from "@/lib/utils";
+import { cn, initials } from "@/lib/utils";
 
 const items = [
   { label: "Dashboard", short: "Home", href: site.routes.dashboard, icon: LayoutDashboard },
@@ -17,14 +17,6 @@ const items = [
   { label: "Insights", short: "Insights", href: site.routes.insights, icon: ChartNoAxesColumn },
   { label: "Settings", short: "Settings", href: site.routes.settings, icon: Settings },
 ];
-
-export const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .map((w) => w[0]?.toUpperCase())
-    .filter(Boolean)
-    .slice(0, 2)
-    .join("");
 
 export default function AppShell({
   user,
