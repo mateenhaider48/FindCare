@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import SessionScreen, { type SessionDoctor } from "@/components/session/SessionScreen";
 import { DOCTORS } from "@/components/landing/data";
 import { JUNIOR_DOCTOR } from "@/lib/consultations";
+import { specialtyOf } from "@/lib/doctors";
 import { requireUser } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Consultation in progress" };
@@ -18,8 +19,7 @@ export default async function SessionPage({ searchParams }: { searchParams: Prom
         short: specialist.name,
         role: `${specialist.field} · AI specialist`,
         field: specialist.field,
-        // "Allergy & Immunology" -> "allergy_immunology", the agent's specialty name.
-        specialty: specialist.field.toLowerCase().replace(/\s*&\s*|\s+/g, "_"),
+        specialty: specialtyOf(specialist.field),
         avatar: specialist.avatar,
       }
     : { name: JUNIOR_DOCTOR.name, short: JUNIOR_DOCTOR.short, role: JUNIOR_DOCTOR.role, field: "General Physician", avatar: JUNIOR_DOCTOR.avatar };
