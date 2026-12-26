@@ -1,3 +1,5 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from sqlalchemy import text
 
@@ -11,7 +13,18 @@ from backend.app.api.routes.messages import router as messages_router
 from backend.app.api.routes.voice import router as voice_router
 from backend.app.api.routes.stats import router as stats_router
 
-app = FastAPI()
+from agents.app.rag.rag import warm_up
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # Load the doctors' reference books in the background, so the first
+    # patient of the day does not wait for them.
+    warm_up()
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
 
 
 app.add_middleware(

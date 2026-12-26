@@ -13,6 +13,7 @@ import json
 import os
 import re
 import threading
+import time
 from functools import cache
 from pathlib import Path
 
@@ -120,18 +121,26 @@ class Book:
 _FOLDERS = {"gynecology": "gynaecology"}
 
 _books: dict[str, Book | None] = {}
-_lock = threading.Lock()
+_locks: dict[str, threading.Lock] = {}
+_locks_guard = threading.Lock()
 
 
 def book(specialty: str) -> Book | None:
-    """The specialty's book, or None if it has none."""
-    with _lock:
+    """The specialty's book, or None if it has none.
+
+    Each book loads once; a search waits only for its own book.
+    """
+    if specialty in _books:
+        return _books[specialty]
+    with _locks_guard:
+        lock = _locks.setdefault(specialty, threading.Lock())
+    with lock:
         if specialty not in _books:
             folder = _resolve(f"data/{_FOLDERS.get(specialty, specialty)}/{INDEX_DIR}")
             _books[specialty] = (
                 Book(folder) if folder.exists() and any(folder.iterdir()) else None
             )
-        return _books[specialty]
+    return _books[specialty]
 
 
 def search(specialty: str, query: str, k: int = 4) -> list[Document]:
@@ -154,3 +163,20 @@ def search(specialty: str, query: str, k: int = 4) -> list[Document]:
             by_text.setdefault(text, doc)
     best = sorted(fused, key=lambda text: -fused[text])[:k]
     return [by_text[text] for text in best]
+
+
+def warm_up() -> None:
+    """Load every book in a background thread.
+
+    Opening a book builds its keyword index, which takes seconds for the
+    big ones; done at startup, no patient waits for it.
+    """
+    def load_all():
+        started = time.perf_counter()
+        folders = [f for f in (AGENTS_DIR / "data").iterdir() if f.is_dir()]
+        names = {folder: specialty for specialty, folder in _FOLDERS.items()}
+        for f in sorted(folders):
+            book(names.get(f.name, f.name))
+        print(f"[rag] {len(folders)} books ready in {time.perf_counter() - started:.0f}s", flush=True)
+
+    threading.Thread(target=load_all, name="rag-warm-up", daemon=True).start()
