@@ -2,12 +2,14 @@ import Link from "next/link";
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
-type Variant = "primary" | "secondary" | "ghost" | "danger";
+type Variant = "primary" | "secondary" | "glass" | "ghost" | "danger";
 type Size = "sm" | "md" | "lg";
 
 const variants: Record<Variant, string> = {
   primary: "bg-primary text-white hover:bg-primary-hover shadow-sm",
   secondary: "bg-white text-ink border border-line hover:bg-mist",
+  // Frosted white, for use on the signed-in app's glass surfaces.
+  glass: "glass-strong text-ink hover:bg-white",
   ghost: "text-slate hover:bg-mist hover:text-ink",
   danger: "bg-danger text-white hover:bg-danger/90",
 };

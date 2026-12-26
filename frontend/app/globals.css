@@ -54,6 +54,51 @@ body {
   color: var(--color-ink);
 }
 
+/*
+ * Glass surfaces for the signed-in app. Frosted white over the soft blue
+ * backdrop (AppBackdrop), same palette as the rest of the product.
+ *   glass         cards and panels
+ *   glass-strong  things that must stay readable over busy content (nav, inputs)
+ *   glass-soft    nested tiles inside a glass card
+ */
+@utility glass {
+  background-color: rgb(255 255 255 / 0.58);
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
+  backdrop-filter: blur(20px) saturate(170%);
+  border: 1px solid rgb(255 255 255 / 0.8);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.9),
+    0 1px 2px rgb(15 37 64 / 0.04),
+    0 18px 40px -20px rgb(15 37 64 / 0.22);
+}
+@utility glass-strong {
+  background-color: rgb(255 255 255 / 0.78);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid rgb(255 255 255 / 0.9);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 1),
+    0 18px 40px -22px rgb(15 37 64 / 0.25);
+}
+@utility glass-soft {
+  background-color: rgb(255 255 255 / 0.45);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgb(255 255 255 / 0.7);
+}
+
+/* Without backdrop-filter, frosted white would be see-through: go solid. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass,
+  .glass-strong,
+  .glass-soft {
+    background-color: rgb(255 255 255 / 0.94);
+  }
+}
+
+@keyframes fcDrift{0%,100%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(2%,3%,0) scale(1.05)}}
+@keyframes fcRise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
 /* DoctorAvatar v2 micro-motion (the rest is driven from JS in DoctorAvatar.tsx) */
 @keyframes fcBreath{0%,100%{transform:translateY(0)}50%{transform:translateY(-.55px)}}
 @keyframes fcSwayA{0%,100%{transform:rotate(-.38deg) translate(-.2px,0)}50%{transform:rotate(.42deg) translate(.25px,.15px)}}
