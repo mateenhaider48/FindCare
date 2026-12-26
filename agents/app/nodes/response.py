@@ -1,42 +1,9 @@
 
 from agents.app.llm import fast_llm as llm
 from agents.app.schemas.state import MedicalState
+from agents.app.text import finalize_reply
 from langchain_core.messages import HumanMessage,AIMessage
-import re
 import time
-import unicodedata
-
-_EMOJI = re.compile(
-    "[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200D]+"
-)
-_LATIN_TYPOGRAPHY = str.maketrans({
-    "\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-",
-    "\u2014": "-", "\u2018": "'", "\u2019": "'", "\u201c": '"',
-    "\u201d": '"', "\u2026": "...", "\u00a0": " ", "\u202f": " ",
-})
-
-
-def clean_reply(text: str) -> str:
-    """Plain text for the chat bubble and for text-to-speech.
-
-    Drops emoji and markdown. In Latin-script replies (English, Roman Urdu)
-    also drops diacritics ("bukhār" -> "bukhar") and fancy punctuation.
-    Urdu-script replies are left as they are apart from emoji and markdown.
-    """
-    text = _EMOJI.sub("", text)
-    text = re.sub(r"[*_#`]+", "", text)
-
-    letters = [c for c in text if c.isalpha()]
-    latin = sum(1 for c in letters if c.isascii() or "LATIN" in unicodedata.name(c, ""))
-    if letters and latin / len(letters) > 0.8:
-        text = text.translate(_LATIN_TYPOGRAPHY)
-        text = "".join(
-            c for c in unicodedata.normalize("NFKD", text)
-            if not unicodedata.combining(c)
-        )
-
-    return re.sub(r"\s+", " ", text).strip()
-
 
 def response_node(state: MedicalState) -> dict:
     node_start = time.perf_counter()
@@ -157,5 +124,5 @@ def response_node(state: MedicalState) -> dict:
     )
 
     return {
-        "final_response": clean_reply(response.content)
+        "final_response": finalize_reply(response.content, last_user_message)
     }

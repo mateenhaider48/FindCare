@@ -8,7 +8,8 @@ import re
 
 from groq import Groq
 
-from agents.app.llm import fast_llm  # also loads agents/.env (GROQ_API_KEY)
+from agents.app.llm import BASE_DIR  # noqa: F401  loads agents/.env (GROQ_API_KEY)
+from agents.app.text import NON_LATIN, to_roman_urdu
 
 STT_MODEL = "whisper-large-v3-turbo"
 
@@ -23,20 +24,7 @@ SILENCE_HALLUCINATIONS = {
     "\u0634\u06a9\u0631\u06cc\u06c1",  # Urdu "shukriya"
 }
 
-_NON_LATIN = re.compile(r"[\u0600-\u06FF\u0750-\u077F\u0900-\u097F]")
-
 _client = Groq(max_retries=4, timeout=30)
-
-
-def _to_roman_urdu(text: str) -> str:
-    prompt = f"""Transliterate this patient's speech transcript into natural
-Pakistani Roman Urdu written with plain English letters (no diacritics).
-Keep English words and medical terms in English. Do not translate, add,
-remove or correct anything. Return only the transliterated text.
-
-Transcript:
-{text}"""
-    return fast_llm.invoke(prompt).content.strip()
 
 
 def transcribe(audio: bytes, filename: str) -> str:
@@ -52,6 +40,6 @@ def transcribe(audio: bytes, filename: str) -> str:
         return ""
     if re.sub(r"[^\w\s]", "", text).strip().lower() in SILENCE_HALLUCINATIONS:
         return ""
-    if _NON_LATIN.search(text):
-        text = _to_roman_urdu(text)
+    if NON_LATIN.search(text):
+        text = to_roman_urdu(text)
     return text
