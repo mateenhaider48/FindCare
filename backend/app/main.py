@@ -9,6 +9,7 @@ from backend.app.api.routes.users import router as auth_router
 from backend.app.api.routes.conversations import router as conversation_router
 from backend.app.api.routes.messages import router as messages_router
 from backend.app.api.routes.voice import router as voice_router
+from backend.app.api.routes.stats import router as stats_router
 
 app = FastAPI()
 
@@ -27,3 +28,4 @@ app.include_router(auth_router)
 app.include_router(conversation_router)
 app.include_router(messages_router)
 app.include_router(voice_router)
+app.include_router(stats_router)
