@@ -2,7 +2,7 @@
 import json
 import re
 
-from agents.app.llm import llm
+from agents.app.llm import fast_llm as llm
 from agents.app.schemas.state import MedicalState
 
 
