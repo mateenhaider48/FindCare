@@ -20,6 +20,7 @@ import DoctorAvatar, {
 import { Wordmark } from "@/components/landing/LandingNav";
 import { RED_FLAGS, REVIEW_FLAGS } from "@/lib/consultations";
 import { API_URL } from "@/lib/auth";
+import { doctorFor } from "@/lib/doctors";
 
 const needsReview = (t: string) => [...RED_FLAGS, ...REVIEW_FLAGS].some((f) => t.toLowerCase().includes(f));
 import { site } from "@/lib/site";
@@ -37,7 +38,29 @@ export type SessionDoctor = {
   avatar: DoctorAvatarProps;
 };
 
-type Msg = { id: number; from: "doctor" | "patient"; text: string; at: number };
+type Msg = {
+  id: number;
+  from: "doctor" | "patient" | "handoff";
+  text: string;
+  at: number;
+  /** Who wrote a doctor reply; who joined, for a handoff. */
+  doctor?: SessionDoctor;
+};
+type Reply = { content: string; specialty?: string | null };
+
+/** The session's view of the doctor who answered as a specialty. */
+function sessionDoctor(specialty: string | null | undefined): SessionDoctor {
+  const d = doctorFor(specialty);
+  const general = !specialty || specialty === "general";
+  return {
+    name: d.name,
+    short: d.name.startsWith("Dr. ") ? d.name.split(" ").slice(0, 2).join(" ") : d.name,
+    role: general ? "General Physician · AI doctor" : `${d.field} · AI specialist`,
+    field: d.field,
+    specialty: general ? undefined : (specialty ?? undefined),
+    avatar: d.avatar ?? {},
+  };
+}
 type Noted = { text: string; at: number };
 type Triage = "assessing" | "routine" | "review";
 
@@ -97,11 +120,17 @@ export default function SessionScreen({
   const router = useRouter();
   const first = patient.split(" ")[0];
   const idRef = useRef(2);
+  // The doctor in charge: the GP until she refers the patient on, or the
+  // specialist the patient chose.
+  const [current, setCurrent] = useState<SessionDoctor>(doctor);
   const [msgs, setMsgs] = useState<Msg[]>(() => [
     {
       id: 1,
       from: "doctor",
-      text: `Assalam o alaikum ${first}, I'm ${doctor.short}, a **junior doctor agent**. What's **bothering you** today?`,
+      doctor,
+      text: doctor.specialty
+        ? `Assalam o alaikum ${first}, I'm ${doctor.short}, the **${doctor.field} specialist**. What's **bothering you** today?`
+        : `Assalam o alaikum ${first}, I'm ${doctor.short}, your **General Physician**. Tell me what's **bothering you**, and if you need a specialist I'll refer you.`,
       at: startedAt,
     },
     ...(opening
@@ -196,8 +225,32 @@ export default function SessionScreen({
         throw new Error(typeof detail === "string" ? detail : "");
       }
       const data = await response.json();
-      const reply: string = data?.agent_message?.content ?? "Sorry, I couldn't process that. Please try again.";
-      setMsgs((m) => [...m, { id: ++idRef.current, from: "doctor", text: reply, at: Date.now() }]);
+      const replies: Reply[] = Array.isArray(data?.agent_messages)
+        ? data.agent_messages
+        : data?.agent_message
+          ? [data.agent_message]
+          : [{ content: "Sorry, I couldn't process that. Please try again." }];
+      // On a referral the GP's handover comes first, then the specialist,
+      // who takes over the consultation.
+      let speaking = current;
+      const added: Msg[] = [];
+      for (const r of replies) {
+        const who = r.specialty === undefined ? speaking : sessionDoctor(r.specialty);
+        if (who.name !== speaking.name) {
+          added.push({
+            id: ++idRef.current,
+            from: "handoff",
+            text: `${who.name} (${who.field}) joined the consultation`,
+            at: Date.now(),
+            doctor: who,
+          });
+        }
+        speaking = who;
+        added.push({ id: ++idRef.current, from: "doctor", text: r.content, at: Date.now(), doctor: who });
+      }
+      setMsgs((m) => [...m, ...added]);
+      setCurrent(speaking);
+      const reply = replies.map((r) => r.content).join(" ");
       setState("speaking");
       if (voiceRef.current) {
         // Listen again only once the doctor has finished talking.
@@ -310,9 +363,9 @@ export default function SessionScreen({
   const caption = paused
     ? "Paused"
     : state === "thinking"
-      ? `${doctor.short} is thinking…`
+      ? `${current.short} is thinking…`
       : state === "speaking"
-        ? `${doctor.short} is speaking`
+        ? `${current.short} is speaking`
         : transcribing
           ? "Got it, one moment…"
           : !voiceOn
@@ -363,7 +416,7 @@ export default function SessionScreen({
           <div className="mt-5 flex items-center gap-3">
             <div className="size-12 shrink-0 overflow-hidden rounded-full bg-primary-soft">
               <DoctorAvatar
-                {...doctor.avatar}
+                {...current.avatar}
                 framing="headshot"
                 state="idle"
                 animated={false}
@@ -372,9 +425,9 @@ export default function SessionScreen({
             </div>
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-ink">
-                {doctor.name}
+                {current.name}
               </p>
-              <p className="text-xs text-muted">{doctor.role}</p>
+              <p className="text-xs text-muted">{current.role}</p>
             </div>
           </div>
 
@@ -495,7 +548,7 @@ export default function SessionScreen({
       <section className="relative flex min-h-0 flex-col items-center overflow-hidden rounded-3xl max-lg:h-[46vh] max-lg:glass">
         <div className="flex w-full items-center justify-between gap-3 px-2 pt-1">
           <span className="hidden rounded-full bg-white/80 px-3 py-1.5 text-xs text-slate sm:inline">
-            You&apos;re talking to an AI junior doctor
+            You&apos;re talking to an AI doctor
           </span>
           <a
             href="tel:1122"
@@ -513,10 +566,11 @@ export default function SessionScreen({
           />
           <div className="relative h-full w-full max-w-[460px]">
             <DoctorAvatar
-              {...doctor.avatar}
+              key={current.name}
+              {...current.avatar}
               state={paused ? "idle" : state}
               animated={!paused}
-              label={`${doctor.name}, ${doctor.field}`}
+              label={`${current.name}, ${current.field}`}
             />
             {state === "thinking" && (
               <div
@@ -544,7 +598,8 @@ export default function SessionScreen({
         </div>
 
         <div className="flex flex-col items-center pt-3 pb-2">
-          <p className="text-lg font-bold text-ink">{doctor.name}</p>
+          <p className="text-lg font-bold text-ink">{current.name}</p>
+          <p className="text-xs font-medium text-primary">{current.field}</p>
           <p className="text-sm text-muted" aria-live="polite">
             {caption}
           </p>
@@ -617,7 +672,19 @@ export default function SessionScreen({
           className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 [scrollbar-width:thin]"
           aria-live="polite"
         >
-          {msgs.map((m) => (
+          {msgs.map((m) =>
+            m.from === "handoff" ? (
+              <div key={m.id} role="status" className="flex items-center gap-3 py-1">
+                <span className="h-px flex-1 bg-gradient-to-r from-transparent to-primary/30" />
+                <span className="flex items-center gap-2 rounded-full bg-white/80 py-1 pr-3 pl-1 text-[11.5px] font-medium text-primary shadow-sm ring-1 ring-white">
+                  <span className="size-6 overflow-hidden rounded-full bg-primary-soft">
+                    <DoctorAvatar {...m.doctor?.avatar} framing="headshot" state="idle" animated={false} label="" />
+                  </span>
+                  {m.text}
+                </span>
+                <span className="h-px flex-1 bg-gradient-to-l from-transparent to-primary/30" />
+              </div>
+            ) : (
             <div
               key={m.id}
               className={cn(
@@ -639,14 +706,15 @@ export default function SessionScreen({
                 className="mt-1 text-[11px] text-muted"
                 suppressHydrationWarning
               >
-                {m.from === "doctor" ? doctor.short : "You"} · {hhmm(m.at)}
+                {m.from === "doctor" ? (m.doctor ?? current).short : "You"} · {hhmm(m.at)}
               </span>
             </div>
-          ))}
+            ),
+          )}
           {state === "thinking" && (
             <p
               className="flex w-fit gap-1 rounded-2xl rounded-tl-sm bg-white/90 px-4 py-4 ring-1 ring-white"
-              aria-label={`${doctor.short} is thinking`}
+              aria-label={`${current.short} is thinking`}
             >
               {[0, 1, 2].map((i) => (
                 <span

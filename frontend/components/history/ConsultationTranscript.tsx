@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Fragment } from "react";
 import { ArrowLeft, Download, MessageCircle, ShieldCheck } from "lucide-react";
 import DoctorBadge from "@/components/dashboard/DoctorBadge";
 import type { Message } from "@/lib/api";
@@ -67,11 +68,22 @@ export default function ConsultationTranscript({
         <div className="glass rounded-3xl p-10 text-center text-sm text-slate">This consultation has no messages yet.</div>
       ) : (
         <ul className="glass space-y-5 rounded-3xl p-4 sm:p-6 print:border-0 print:p-0 print:shadow-none">
-          {messages.map((m) => {
+          {messages.map((m, i) => {
             const isUser = m.role === "user";
             const doc = isUser ? null : doctorFor(m.specialty);
+            // A new doctor took over: the GP referred the patient on.
+            const previous = messages.slice(0, i).findLast((p) => p.role === "agent");
+            const joined = doc && previous && doctorFor(previous.specialty).name !== doc.name;
             return (
-              <li key={m.id} className={cn("flex items-end gap-2.5", isUser ? "justify-end" : "justify-start")}>
+              <Fragment key={m.id}>
+              {joined && (
+                <li className="flex items-center gap-3 py-1 text-[11.5px] font-medium text-primary">
+                  <span className="h-px flex-1 bg-gradient-to-r from-transparent to-primary/30" />
+                  {doc.name} ({doc.field}) joined the consultation
+                  <span className="h-px flex-1 bg-gradient-to-l from-transparent to-primary/30" />
+                </li>
+              )}
+              <li className={cn("flex items-end gap-2.5", isUser ? "justify-end" : "justify-start")}>
                 {doc && <DoctorBadge doctor={doc} className="size-8 rounded-full print:hidden" />}
                 <div className={cn("flex max-w-[80%] flex-col", isUser ? "items-end" : "items-start")}>
                   <div className="mb-1 flex items-center gap-1.5 px-1 text-[11px] text-muted">
@@ -90,6 +102,7 @@ export default function ConsultationTranscript({
                   </div>
                 </div>
               </li>
+              </Fragment>
             );
           })}
         </ul>
