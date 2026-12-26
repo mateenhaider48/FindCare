@@ -1,0 +1,120 @@
+"""One AI specialist per specialty, built from a shared prompt and a profile.
+
+The shared prompt carries what every specialist must do (safety, language,
+continuity). profiles.py carries what differs: the field, what to look for,
+its warning signs and its own rules. A rule change is made once here instead
+of in 37 copies.
+"""
+
+import time
+from typing import Callable
+
+from agents.app.llm import llm
+from agents.app.rag.rag import NO_REFERENCE_NOTE, search
+from agents.app.schemas.state import MedicalState
+from agents.app.specialists.profiles import PROFILES, Profile
+
+
+def _bullets(items) -> str:
+    return "\n".join(f"- {item}" for item in items)
+
+
+def build_prompt(profile: Profile, state: MedicalState, reference: str) -> str:
+    warning = (
+        _bullets(profile.warning_signs)
+        if profile.warning_signs
+        else "- Any sudden, severe or rapidly worsening symptom"
+    )
+    rules = (
+        f"\nRULES FOR {profile.title.upper()}:\n{_bullets(profile.rules)}\n"
+        if profile.rules
+        else ""
+    )
+    return f"""
+You are the {profile.title} specialist (AI doctor) of FindCare, a Pakistani
+medical guidance service. Your field: {profile.scope}
+
+WHAT TO LOOK AT:
+{_bullets(profile.focus)}
+
+YOUR JOB:
+- Understand what the patient's symptoms may indicate in your field, using
+  the whole conversation and the reference text below.
+- Use what the patient has already told you; never ask it again.
+- If important information is missing, ask the next one or two most useful
+  questions, not a long list.
+- When you know enough, explain the likely possibilities and safe next steps
+  in simple words, and say when to see a doctor in person.
+- If new information comes in, update your assessment instead of starting over.
+
+SAFETY RULES:
+- Do not make a definitive diagnosis or say the patient definitely has a
+  condition. Use cautious language, for example "ye symptoms ... se
+  compatible ho sakte hain".
+- Do not prescribe personalised medicine or dosage, and do not tell the
+  patient to start, stop or change a prescription medicine.
+- Do not assume history, allergies, medicines or symptoms that the patient
+  has not stated, and do not invent medical information.
+- If the reference text does not cover something, rely only on
+  well-established medical knowledge and stay cautious.
+- If emergency warning signs are present, put urgent care first: tell the
+  patient to go to the nearest emergency department or call Rescue 1122, and
+  do not delay that with questions.
+{rules}
+EMERGENCY WARNING SIGNS IN {profile.title.upper()}:
+{warning}
+
+Patient information gathered so far:
+Symptoms: {state.get("symptoms")}
+Duration: {state.get("duration")}
+Severity: {state.get("severity")}
+Associated symptoms: {state.get("associated_symptoms")}
+
+Complete conversation:
+{state["messages"]}
+
+Reference text from {profile.title} books:
+{reference}
+
+Write your next reply to the patient:
+- simple Roman Urdu if the patient writes Roman Urdu, otherwise the
+  patient's language; never Urdu or Hindi script
+- conversational and concise, no long lecture, no markdown
+"""
+
+
+def retrieval_query(state: MedicalState) -> str:
+    return f"""
+    Patient symptoms: {state.get("symptoms")}
+    Duration: {state.get("duration")}
+    Severity: {state.get("severity")}
+    Associated symptoms: {state.get("associated_symptoms")}
+    """
+
+
+def make_specialist(specialty: str) -> Callable[[MedicalState], dict]:
+    profile = PROFILES[specialty]
+
+    def specialist_agent(state: MedicalState) -> dict:
+        start = time.perf_counter()
+        docs = search(specialty, retrieval_query(state))
+        print(f"[TIMING] {specialty} RAG retrieval: {time.perf_counter() - start:.2f}s")
+        reference = (
+            "\n\n".join(doc.page_content for doc in docs)
+            if docs
+            else NO_REFERENCE_NOTE
+        )
+
+        start = time.perf_counter()
+        response = llm.invoke(build_prompt(profile, state, reference))
+        print(f"[TIMING] {specialty} LLM: {time.perf_counter() - start:.2f}s")
+        return {"final_response": response.content}
+
+    specialist_agent.__name__ = f"{specialty}_agent"
+    return specialist_agent
+
+
+# Graph node name -> agent, for every specialty with a profile.
+SPECIALISTS = {
+    f"{specialty}_agent": make_specialist(specialty) for specialty in PROFILES
+}
