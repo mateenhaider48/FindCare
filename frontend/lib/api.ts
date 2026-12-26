@@ -27,6 +27,10 @@ export type Conversation = {
   title: string | null;
   created_at: string;
   updated_at: string;
+  /** From the list endpoint: messages so far, last doctor, latest message. */
+  message_count?: number;
+  specialty?: string | null;
+  preview?: string | null;
 };
 
 export type Message = {
@@ -34,6 +38,8 @@ export type Message = {
   conversation_id: number;
   role: "user" | "agent";
   content: string;
+  /** For agent replies: the specialty of the AI doctor who answered. */
+  specialty?: string | null;
   created_at: string;
 };
 
