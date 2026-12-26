@@ -426,14 +426,14 @@ export default function SessionScreen({
                   )}
                 />
                 {triage === "review"
-                  ? "Needs review"
+                  ? "Needs attention"
                   : triage === "routine"
                     ? "Routine · self-care"
                     : "Assessing"}
               </p>
               <p className="mt-1 text-xs text-slate" suppressHydrationWarning>
                 {triage === "review"
-                  ? `Sent to a senior doctor${reviewAt ? ` at ${hhmm(reviewAt)}` : ""}`
+                  ? `Possible warning sign${reviewAt ? ` noted at ${hhmm(reviewAt)}` : ""}`
                   : triage === "routine"
                     ? "No red flags found"
                     : "Checking for red flags"}
@@ -608,8 +608,8 @@ export default function SessionScreen({
             role="alert"
             className="mx-4 mt-3 flex items-start gap-2 rounded-xl bg-[#fff6e8] p-3 text-xs text-[#8a5200]"
           >
-            <AlertTriangle className="mt-0.5 size-4 shrink-0" />A senior doctor
-            will review your case. If it gets worse, call 1122 now.
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" />This may need a
+            doctor in person. If it gets worse, call 1122 now.
           </div>
         )}
 

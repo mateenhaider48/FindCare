@@ -236,8 +236,8 @@ export default function ConsultationStart({
         </p>
         <p className="mt-4 flex items-start gap-2 rounded-2xl bg-white/60 p-3 text-left text-xs leading-relaxed text-slate ring-1 ring-white">
           <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" />
-          Red flags are checked first. If anything sounds urgent, a senior
-          doctor reviews your case.
+          Red flags are checked first. If anything sounds urgent, you are
+          told to get care straight away and to call 1122.
         </p>
       </Card>
     </div>
