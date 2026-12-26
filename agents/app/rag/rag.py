@@ -80,3 +80,24 @@ def build_retriever(pdf_path: str, chroma_db_path: str):
         )
 
     return vector_store.as_retriever(search_kwargs={"k": 4})
+
+
+# Data folder of a specialty whose name differs from its folder.
+_FOLDERS = {"gynecology": "gynaecology"}
+_stores: dict[str, Chroma | None] = {}
+
+
+def search(specialty: str, query: str, k: int = 4) -> list[Document]:
+    """Top passages for a query from a specialty's book, [] if it has none.
+
+    The same search the specialist agents run, for agents/eval.
+    """
+    if specialty not in _stores:
+        folder = _resolve(f"data/{_FOLDERS.get(specialty, specialty)}/chroma_db")
+        _stores[specialty] = (
+            Chroma(persist_directory=str(folder), embedding_function=embeddings)
+            if folder.exists() and any(folder.iterdir())
+            else None
+        )
+    store = _stores[specialty]
+    return store.similarity_search(query, k=k) if store and query else []
