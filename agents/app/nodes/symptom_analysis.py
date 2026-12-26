@@ -12,6 +12,14 @@ from agents.app.graph.routers import SPECIALTY_NODES
 ALLOWED_SPECIALTIES = set(SPECIALTY_NODES)
 
 
+def _fallback_specialty(state: MedicalState) -> str:
+    """The patient's chosen doctor's specialty, else the last one, else general."""
+    for specialty in (state.get("preferred_specialty"), state.get("specialty")):
+        if isinstance(specialty, str) and specialty in ALLOWED_SPECIALTIES:
+            return specialty
+    return "general"
+
+
 def _parse_json(content: str) -> dict:
     """LLM output se JSON safely parse karo."""
     content = content.strip()
@@ -41,8 +49,8 @@ def symptoms_extract_node(state: MedicalState) -> dict:
 
     if not messages:
         return {
-            "specialty": state.get("specialty") or "general",
-            "active_agent": state.get("active_agent") or "general_agent",
+            "specialty": _fallback_specialty(state),
+            "active_agent": f"{_fallback_specialty(state)}_agent",
         }
 
     last_message = messages[-1].content
@@ -107,8 +115,8 @@ Latest patient message:
     # This fallback is NOT an emergency assessment.
     if not data or not isinstance(data.get("is_emergency"), bool):
         return {
-            "specialty": state.get("specialty") or "general",
-            "active_agent": state.get("active_agent") or "general_agent",
+            "specialty": _fallback_specialty(state),
+            "active_agent": f"{_fallback_specialty(state)}_agent",
             "is_emergency": state.get("is_emergency", False),
         }
 
@@ -138,6 +146,12 @@ Latest patient message:
     specialty = specialty.strip().lower()
     if specialty not in ALLOWED_SPECIALTIES:
         specialty = "general"
+    if specialty == "general" and (old_symptoms or extracted_symptoms):
+        # Symptoms that point to no particular field: stay with the doctor the
+        # patient chose, if they chose one. With no symptoms at all (a
+        # greeting) the general node greets and asks what is wrong instead of
+        # a specialist guessing at symptoms the patient never mentioned.
+        specialty = _fallback_specialty(state)
 
     duration = data.get("duration")
     if not isinstance(duration, str) or not duration.strip():

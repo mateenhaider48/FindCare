@@ -92,6 +92,7 @@ def create_user_message(
         "red_flags": [],
         "is_emergency": False,
         "specialty": None,
+        "preferred_specialty": message_data.specialty,
         "active_agent": None,
         "final_response": None,
     }

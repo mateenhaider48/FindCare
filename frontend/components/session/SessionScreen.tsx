@@ -30,6 +30,8 @@ export type SessionDoctor = {
   short: string;
   role: string;
   field: string;
+  /** Agent specialty of a chosen specialist (e.g. "cardiology"); none for the junior doctor. */
+  specialty?: string;
   avatar: DoctorAvatarProps;
 };
 
@@ -175,7 +177,7 @@ export default function SessionScreen({
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: text }),
+        body: JSON.stringify({ content: text, specialty: doctor.specialty ?? null }),
       });
       if (!response.ok) {
         // The backend drops the unanswered message, so put it back in the box

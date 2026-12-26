@@ -20,5 +20,7 @@ class MedicalState(TypedDict):
     red_flags: list[str]
     is_emergency: bool
     specialty: str | None
+    # Specialty of the doctor the patient chose in the app, if any.
+    preferred_specialty: str | None
     active_agent: str | None
     final_response: str | None

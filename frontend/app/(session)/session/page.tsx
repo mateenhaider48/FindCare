@@ -13,7 +13,15 @@ export default async function SessionPage({ searchParams }: { searchParams: Prom
   const conversationId = c && /^\d+$/.test(c) ? Number(c) : undefined;
   const specialist = DOCTORS.find((d) => d.key === key);
   const doctor: SessionDoctor = specialist
-    ? { name: specialist.name, short: specialist.name, role: `${specialist.field} · AI specialist`, field: specialist.field, avatar: specialist.avatar }
+    ? {
+        name: specialist.name,
+        short: specialist.name,
+        role: `${specialist.field} · AI specialist`,
+        field: specialist.field,
+        // "Allergy & Immunology" -> "allergy_immunology", the agent's specialty name.
+        specialty: specialist.field.toLowerCase().replace(/\s*&\s*|\s+/g, "_"),
+        avatar: specialist.avatar,
+      }
     : { name: JUNIOR_DOCTOR.name, short: JUNIOR_DOCTOR.short, role: JUNIOR_DOCTOR.role, field: "General Physician", avatar: JUNIOR_DOCTOR.avatar };
 
   // Server component, rendered once per request: the session starts now.
