@@ -1,6 +1,8 @@
+import datetime
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-import datetime
 from backend.app.core.security import get_current_user
 from backend.app.db.database import get_db
 from backend.app.db.models.conversations import Conversation
@@ -11,6 +13,8 @@ from backend.app.schemas.messages import UserMessageCreate, MessageResponse
 from langchain_core.messages import HumanMessage, AIMessage
 
 from agents.app.graph.builder import app
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/api/conversations",
@@ -92,15 +96,21 @@ def create_user_message(
         "final_response": None,
     }
 
-    # Call FindCare agent
-    result = app.invoke(state)
-
-    agent_response = result.get("final_response")
-
-    if not agent_response:
+    # Call FindCare agent. If it fails (LLM rate limit, network, bad output),
+    # drop the patient's message too, so the transcript never holds a question
+    # without an answer and the patient can simply send it again.
+    try:
+        result = app.invoke(state)
+        agent_response = (result.get("final_response") or "").strip()
+        if not agent_response:
+            raise RuntimeError("Agent returned an empty response")
+    except Exception:
+        logger.exception("Agent failed for conversation %s", conversation.id)
+        db.delete(user_message)
+        db.commit()
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Agent did not return a response",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The doctor could not reply right now. Please try again.",
         )
 
     # Save agent response

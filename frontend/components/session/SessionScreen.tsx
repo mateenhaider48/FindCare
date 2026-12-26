@@ -177,22 +177,29 @@ export default function SessionScreen({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ content: text }),
       });
-      if (!response.ok) throw new Error(`Backend error: ${response.status}`);
+      if (!response.ok) {
+        // The backend drops the unanswered message, so put it back in the box
+        // for the patient to send again.
+        const detail = (await response.json().catch(() => null))?.detail;
+        throw new Error(typeof detail === "string" ? detail : "");
+      }
       const data = await response.json();
       const reply: string = data?.agent_message?.content ?? "Sorry, I couldn't process that. Please try again.";
       setMsgs((m) => [...m, { id: ++idRef.current, from: "doctor", text: reply, at: Date.now() }]);
       setState("speaking");
       later(() => setState("listening"), Math.min(5000, 1200 + reply.length * 20));
-    } catch {
+    } catch (error) {
+      const detail = error instanceof Error && error.message ? error.message : "I'm having trouble reaching the clinic right now.";
       setMsgs((m) => [
         ...m,
         {
           id: ++idRef.current,
           from: "doctor",
-          text: "I'm having trouble reaching the clinic right now. Please check your connection and try again.",
+          text: `${detail} Your message wasn't saved. It's back in the box, so you can send it again.`,
           at: Date.now(),
         },
       ]);
+      setInput(text);
       setState("listening");
     }
   };
