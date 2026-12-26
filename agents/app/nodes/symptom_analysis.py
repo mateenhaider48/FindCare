@@ -4,6 +4,7 @@ import re
 
 from agents.app.conversation import format_conversation, latest_patient_message
 from agents.app.llm import fast_llm as llm
+from agents.app.nodes.red_flag_check import find_red_flags
 from agents.app.schemas.state import MedicalState
 
 
@@ -45,7 +46,7 @@ def _string_list(value) -> list[str]:
     ))
 
 
-def symptoms_extract_node(state: MedicalState) -> dict:
+def _extract(state: MedicalState) -> dict:
     messages = state.get("messages", [])
 
     if not messages:
@@ -174,3 +175,19 @@ Latest patient message:
         "specialty": specialty,
         "active_agent": f"{specialty}_agent",
     }
+
+
+def symptoms_extract_node(state: MedicalState) -> dict:
+    """LLM intake, with the fixed red-flag check on top.
+
+    A clear warning sign in the patient's latest message makes it an
+    emergency even if the LLM missed it or could not be reached.
+    """
+    result = _extract(state)
+    flags = find_red_flags(latest_patient_message(state.get("messages")))
+    if flags:
+        result["is_emergency"] = True
+        result["red_flags"] = list(dict.fromkeys(
+            (result.get("red_flags") or state.get("red_flags") or []) + flags
+        ))
+    return result
