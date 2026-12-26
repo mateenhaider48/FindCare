@@ -9,8 +9,11 @@ Measured on agents/eval, hybrid finds a relevant passage for 0.95 of the
 questions against 0.86 for vector search alone.
 """
 
+import json
+import os
 import re
 import threading
+from functools import cache
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -26,9 +29,30 @@ AGENTS_DIR = Path(__file__).resolve().parents[2]
 
 load_dotenv(AGENTS_DIR / ".env")
 
-embeddings = HuggingFaceEmbeddings(
-    model="sentence-transformers/all-MiniLM-L6-v2"
-)
+# Embedding model of an index without index.json (built before ingest.py).
+LEGACY_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+# Model ingest.py builds new indexes with.
+DEFAULT_MODEL = LEGACY_MODEL
+# Written by ingest.py into each index: {"model": ..., "passages": ...}.
+INDEX_INFO = "index.json"
+# Index folder inside each book's data folder (another one for experiments).
+INDEX_DIR = os.getenv("FINDCARE_INDEX", "chroma_db")
+
+# BGE models embed a question with this instruction in front of it.
+_QUERY_PROMPTS = {
+    "BAAI/bge-small-en-v1.5": "Represent this sentence for searching relevant passages: ",
+    "BAAI/bge-base-en-v1.5": "Represent this sentence for searching relevant passages: ",
+}
+
+
+@cache
+def embedding_model(name: str) -> HuggingFaceEmbeddings:
+    prompt = _QUERY_PROMPTS.get(name)
+    return HuggingFaceEmbeddings(
+        model=name,
+        encode_kwargs={"normalize_embeddings": True},
+        query_encode_kwargs={"normalize_embeddings": True, **({"prompt": prompt} if prompt else {})},
+    )
 
 
 NO_REFERENCE_NOTE = (
@@ -39,11 +63,11 @@ NO_REFERENCE_NOTE = (
 
 # Candidates taken from each search before merging.
 CANDIDATES = 20
-# Chroma's L2 distance above which a vector match is too far from the
-# question to help. Measured on agents/eval: at 1.2 four in five relevant
-# passages are kept and four in five unrelated ones dropped. Depends on the
-# embedding model: measure again when it changes.
-MAX_DISTANCE = 1.2
+# Chroma's (squared L2) distance above which a vector match is too far from
+# the question to help, per embedding model. Measured on agents/eval: for
+# MiniLM at 1.2 four in five relevant passages are kept and four in five
+# unrelated ones dropped. Measure again for a new model.
+MAX_DISTANCE = {LEGACY_MODEL: 1.2}
 # A keyword match must score at least this share of the best keyword match.
 MIN_KEYWORD_SHARE = 0.75
 # Reciprocal rank fusion constant (the usual value).
@@ -63,7 +87,12 @@ class Book:
     """One specialty's knowledge base, loaded on first use."""
 
     def __init__(self, folder: Path):
-        self.store = Chroma(persist_directory=str(folder), embedding_function=embeddings)
+        info = folder / INDEX_INFO
+        self.model = json.loads(info.read_text())["model"] if info.exists() else LEGACY_MODEL
+        self.max_distance = MAX_DISTANCE.get(self.model, 1.2)
+        self.store = Chroma(
+            persist_directory=str(folder), embedding_function=embedding_model(self.model)
+        )
         data = self.store.get(include=["documents", "metadatas"])
         self.passages = [
             Document(page_content=text, metadata=meta or {})
@@ -75,7 +104,7 @@ class Book:
         return [
             doc
             for doc, distance in self.store.similarity_search_with_score(query, k=CANDIDATES)
-            if distance <= MAX_DISTANCE
+            if distance <= self.max_distance
         ]
 
     def keyword(self, query: str) -> list[Document]:
@@ -89,6 +118,7 @@ class Book:
 
 # Data folder of a specialty whose name differs from its folder.
 _FOLDERS = {"gynecology": "gynaecology"}
+
 _books: dict[str, Book | None] = {}
 _lock = threading.Lock()
 
@@ -97,7 +127,7 @@ def book(specialty: str) -> Book | None:
     """The specialty's book, or None if it has none."""
     with _lock:
         if specialty not in _books:
-            folder = _resolve(f"data/{_FOLDERS.get(specialty, specialty)}/chroma_db")
+            folder = _resolve(f"data/{_FOLDERS.get(specialty, specialty)}/{INDEX_DIR}")
             _books[specialty] = (
                 Book(folder) if folder.exists() and any(folder.iterdir()) else None
             )
@@ -113,10 +143,11 @@ def search(specialty: str, query: str, k: int = 4) -> list[Document]:
     b = book(specialty)
     if not b or not query.strip():
         return []
+    lists = [b.vector(query), b.keyword(query)]
 
     fused: dict[str, float] = {}
     by_text: dict[str, Document] = {}
-    for ranked in (b.vector(query), b.keyword(query)):
+    for ranked in lists:
         for rank, doc in enumerate(ranked):
             text = doc.page_content
             fused[text] = fused.get(text, 0.0) + 1 / (RRF_K + rank)
