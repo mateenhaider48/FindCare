@@ -37,12 +37,13 @@ Each folder has its own README with details and setup steps.
 Working end to end: sign-up and login (Firebase), the patient dashboard and
 history, and live consultations by chat or by voice.
 
-- **Chat:** each message goes through symptom extraction, then to one of 38
-  AI doctors (37 specialists plus a general physician); emergencies go to
-  emergency medicine. Replies match the patient's language (Roman Urdu,
-  English or Urdu) and every turn is saved to the conversation.
+- **Chat:** every patient first sees the General Physician, who asks about
+  the problem and refers them to one of 37 specialist AI doctors when it
+  belongs to a field; emergencies go straight to emergency medicine. Replies
+  stream in, match the patient's language (Roman Urdu, English or Urdu), and
+  every turn is saved to the conversation.
 - **Voice:** tap the mic in a consultation and talk. Speech is transcribed
   with Groq Whisper, and the doctor's reply is read aloud by the browser.
-- 22 specialties have a knowledge base (PDF + vector store in
-  `agents/data/`, which is not in git). The other 15 answer from general
-  medical knowledge until their data is added.
+- 22 specialties have a reference book (PDF + index in `agents/data/`, which
+  is not in git) and 12 more borrow related books; see `agents/README.md`.
+
