@@ -1,6 +1,3 @@
-from agents.app.schemas.state import MedicalState
-
-
 # Specialty name (as returned by symptom extraction) -> graph node name.
 SPECIALTY_NODES = {
     "general": "general_agent",
@@ -42,11 +39,3 @@ SPECIALTY_NODES = {
     "urology": "urology_agent",
     "vascular_surgery": "vascular_surgery_agent",
 }
-
-
-def specialty_router(state: MedicalState) -> str:
-    if state.get("is_emergency", False):
-        return "emergency_medicine_agent"
-
-    specialty = state.get("specialty") or "general"
-    return SPECIALTY_NODES.get(specialty, "general_agent")

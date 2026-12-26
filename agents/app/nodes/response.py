@@ -96,6 +96,8 @@ def response_node(state: MedicalState) -> dict:
         - Do not repeat questions the patient has already answered.
         - Do not claim that missing information is known.
         - Do not introduce your own medical interpretation.
+        - If the specialist response starts by introducing the doctor (name
+        and specialty), keep that introduction at the start.
 
         FOLLOW-UP QUESTIONS:
         - If important clinical information is missing, prioritize asking

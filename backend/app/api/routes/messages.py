@@ -63,7 +63,7 @@ def create_user_message(
         .filter(
             Message.conversation_id == conversation.id
         )
-        .order_by(Message.created_at.asc())
+        .order_by(Message.created_at.asc(), Message.id.asc())
         .all()
     )
 
@@ -81,6 +81,17 @@ def create_user_message(
                 AIMessage(content=message.content)
             )
 
+    # The doctor in charge: whoever answered last (the GP until she refers
+    # the patient to a specialist), so a specialist keeps the conversation.
+    current_specialty = next(
+        (
+            m.specialty
+            for m in reversed(db_messages)
+            if m.role == MessageRole.AGENT and m.specialty
+        ),
+        None,
+    )
+
     # Create state for FindCare graph
     state = {
         "messages": langchain_messages,
@@ -93,20 +104,49 @@ def create_user_message(
         "is_emergency": False,
         "specialty": None,
         "preferred_specialty": message_data.specialty,
+        "current_specialty": current_specialty,
+        "responder": None,
+        "handoff": None,
         "active_agent": None,
         "final_response": None,
     }
 
-    # Call FindCare agent. If it fails (LLM rate limit, network, bad output),
-    # drop the patient's message too, so the transcript never holds a question
-    # without an answer and the patient can simply send it again.
+    # Call FindCare agent and save its replies. If either fails (LLM rate
+    # limit, network, bad output, database), drop the patient's message too,
+    # so the transcript never holds a question without an answer and the
+    # patient can simply send it again.
     try:
         result = app.invoke(state)
         agent_response = (result.get("final_response") or "").strip()
         if not agent_response:
             raise RuntimeError("Agent returned an empty response")
+
+        # On a referral turn the GP's handover comes first, then the
+        # specialist's first answer; otherwise the one doctor's reply.
+        responder = result.get("responder") or "general"
+        replies = []
+        if result.get("handoff"):
+            replies.append(("general", result["handoff"]))
+        replies.append((responder, agent_response))
+
+        now = datetime.datetime.utcnow()
+        agent_messages = []
+        for offset, (specialty, content) in enumerate(replies):
+            agent_message = Message(
+                conversation_id=conversation.id,
+                role=MessageRole.AGENT,
+                content=content,
+                specialty=specialty,
+                created_at=now + datetime.timedelta(milliseconds=offset),
+            )
+            db.add(agent_message)
+            agent_messages.append(agent_message)
+
+        conversation.updated_at = now
+        db.commit()
     except Exception:
         logger.exception("Agent failed for conversation %s", conversation.id)
+        db.rollback()
         db.delete(user_message)
         db.commit()
         raise HTTPException(
@@ -114,29 +154,18 @@ def create_user_message(
             detail="The doctor could not reply right now. Please try again.",
         )
 
-    # Save agent response
-    agent_message = Message(
-        conversation_id=conversation.id,
-        role=MessageRole.AGENT,
-        content=agent_response,
-        specialty=(
-            "emergency_medicine"
-            if result.get("is_emergency")
-            else result.get("specialty")
-        ),
-    )
-
-    db.add(agent_message)
-
-    conversation.updated_at = datetime.datetime.utcnow()
-
-    db.commit()
-    db.refresh(agent_message)
+    for agent_message in agent_messages:
+        db.refresh(agent_message)
 
     return {
         "user_message": MessageResponse.model_validate(user_message),
-        "agent_message": MessageResponse.model_validate(agent_message),
+        # Every reply of this turn, in order (two when the GP refers).
+        "agent_messages": [MessageResponse.model_validate(m) for m in agent_messages],
+        # The last reply, as before, for older clients.
+        "agent_message": MessageResponse.model_validate(agent_messages[-1]),
     }
+
+
 @router.get(
     "/{conversation_id}/messages",
     response_model=list[MessageResponse],
@@ -165,7 +194,7 @@ def get_conversation_messages(
     messages = (
         db.query(Message)
         .filter(Message.conversation_id == conversation.id)
-        .order_by(Message.created_at.asc())
+        .order_by(Message.created_at.asc(), Message.id.asc())
         .all()
     )
 

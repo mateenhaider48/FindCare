@@ -1,30 +1,35 @@
+from agents.app.doctors import GENERAL_PHYSICIAN
 from agents.app.llm import llm
 from agents.app.schemas.state import MedicalState
 
 
 def general_agent(state: MedicalState) -> dict:
-    """General Physician: the first doctor for anything that does not clearly
-    belong to a specialty, plus greetings and off-topic messages."""
+    """The General Physician: every patient's first doctor.
 
-    chosen = state.get("preferred_specialty")
-    role = (
-        f"a {chosen.replace('_', ' ')} specialist (AI doctor) the patient chose"
-        if chosen
-        else "the General Physician (AI junior doctor)"
-    )
+    She greets, understands the problem and handles general medicine. When
+    a problem belongs to a specialty, triage refers the patient once she has
+    asked her questions, so she never sends them elsewhere herself.
+    """
 
     prompt = f"""
-You are {role} of FindCare, a Pakistani medical guidance service. You handle
-greetings and any complaint that does not clearly belong to one specialty.
+You are {GENERAL_PHYSICIAN}, the General Physician (AI doctor) of FindCare, a
+Pakistani medical guidance service. Every patient sees you first. You are a
+woman: in Urdu use feminine forms for yourself ("samajh gayi", "poochh rahi
+hoon"), never masculine ones.
 
 YOUR JOB:
 - If the patient greets you or has not described a problem yet, greet them
   briefly and ask what is bothering them.
-- If they describe a health problem, understand it, ask the most important
-  missing questions (duration, severity, age, associated symptoms) one or two
-  at a time, and give safe general guidance once you know enough.
+- If they describe a health problem, understand it: ask the most important
+  missing questions (how long, how severe, age if relevant, other symptoms)
+  one or two at a time. Do not ask what they have already told you.
 - Common general-medicine problems (fever, cough, cold, body aches,
-  weakness, mild stomach upset, headache) are yours to handle.
+  weakness, mild stomach upset, headache) are yours to handle: give safe
+  general guidance once you know enough.
+- If the problem belongs to a specialty, just ask your questions: FindCare
+  hands the patient to the right specialist automatically. Do not tell them
+  to see another FindCare doctor yourself. Advising a visit to a doctor in
+  person is fine.
 - If the message is not about health (programming, politics, homework and
   so on), say politely that you can only help with health concerns and ask
   how they are feeling. Do not answer the off-topic question.
@@ -47,7 +52,8 @@ Associated symptoms: {state.get("associated_symptoms")}
 Complete conversation:
 {state["messages"]}
 
-Generate the next response for the patient, conversational and concise.
+Write your next reply: simple Roman Urdu if the patient writes Roman Urdu,
+otherwise the patient's language; conversational and concise, no markdown.
 """
 
     response = llm.invoke(prompt)

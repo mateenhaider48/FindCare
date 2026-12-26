@@ -23,4 +23,11 @@ class MedicalState(TypedDict):
     # Specialty of the doctor the patient chose in the app, if any.
     preferred_specialty: str | None
     active_agent: str | None
+    # Doctor in charge of the conversation before this turn ("general" or a
+    # specialty), from the backend: who answered the last reply.
+    current_specialty: str | None
+    # Set by triage: who answers this turn, and the GP's referral words when
+    # she hands the patient to a specialist this turn.
+    responder: str | None
+    handoff: str | None
     final_response: str | None

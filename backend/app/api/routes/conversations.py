@@ -68,7 +68,7 @@ def get_conversations(
         db.query(Message)
         .join(Conversation, Message.conversation_id == Conversation.id)
         .filter(Conversation.user_id == current_user.id)
-        .order_by(Message.created_at.asc())
+        .order_by(Message.created_at.asc(), Message.id.asc())
         .all()
     )
     by_conversation: dict[int, list[Message]] = {}

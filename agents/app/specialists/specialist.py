@@ -10,6 +10,7 @@ import time
 from typing import Callable
 
 from agents.app.llm import llm
+from agents.app.nodes.triage import handoff_intro
 from agents.app.rag.rag import NO_REFERENCE_NOTE, search
 from agents.app.schemas.state import MedicalState
 from agents.app.specialists.profiles import PROFILES, Profile
@@ -19,7 +20,9 @@ def _bullets(items) -> str:
     return "\n".join(f"- {item}" for item in items)
 
 
-def build_prompt(profile: Profile, state: MedicalState, reference: str) -> str:
+def build_prompt(
+    profile: Profile, state: MedicalState, reference: str, intro: str = ""
+) -> str:
     warning = (
         _bullets(profile.warning_signs)
         if profile.warning_signs
@@ -33,7 +36,7 @@ def build_prompt(profile: Profile, state: MedicalState, reference: str) -> str:
     return f"""
 You are the {profile.title} specialist (AI doctor) of FindCare, a Pakistani
 medical guidance service. Your field: {profile.scope}
-
+{intro}
 WHAT TO LOOK AT:
 {_bullets(profile.focus)}
 
@@ -46,6 +49,10 @@ YOUR JOB:
 - When you know enough, explain the likely possibilities and safe next steps
   in simple words, and say when to see a doctor in person.
 - If new information comes in, update your assessment instead of starting over.
+- If the patient only greets you or has not described a problem yet, greet
+  them briefly and ask what is bothering them.
+- If the message is not about health, say politely that you can only help
+  with health concerns. Do not answer the off-topic question.
 
 SAFETY RULES:
 - Do not make a definitive diagnosis or say the patient definitely has a
@@ -105,8 +112,9 @@ def make_specialist(specialty: str) -> Callable[[MedicalState], dict]:
             else NO_REFERENCE_NOTE
         )
 
+        intro = f"\n{handoff_intro(specialty)}\n" if state.get("handoff") else ""
         start = time.perf_counter()
-        response = llm.invoke(build_prompt(profile, state, reference))
+        response = llm.invoke(build_prompt(profile, state, reference, intro))
         print(f"[TIMING] {specialty} LLM: {time.perf_counter() - start:.2f}s")
         return {"final_response": response.content}
 
