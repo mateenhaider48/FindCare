@@ -25,6 +25,7 @@ const needsReview = (t: string) => [...RED_FLAGS, ...REVIEW_FLAGS].some((f) => t
 import { site } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import { useMicrophone, useSpeech } from "./useVoice";
+import AppBackdrop from "@/components/app/AppBackdrop";
 
 export type SessionDoctor = {
   name: string;
@@ -328,9 +329,10 @@ export default function SessionScreen({
   const micLive = voiceOn && (mic === "waiting" || mic === "hearing");
 
   return (
-    <div className="grid h-dvh gap-3 overflow-hidden bg-page p-3 lg:grid-cols-[270px_1fr_380px]">
+    <div className="relative isolate grid h-dvh gap-3 overflow-hidden p-3 lg:grid-cols-[270px_1fr_380px]">
+      <AppBackdrop />
       {/* Left: session details */}
-      <aside className="hidden min-h-0 flex-col overflow-hidden rounded-3xl bg-white lg:flex">
+      <aside className="glass-strong hidden min-h-0 flex-col overflow-hidden rounded-3xl lg:flex">
         <div className="min-h-0 flex-1 overflow-y-auto p-5 [scrollbar-width:thin]">
           <Link href={site.routes.dashboard} aria-label="Back to dashboard">
             <Wordmark className="text-[17px]" />
@@ -376,7 +378,7 @@ export default function SessionScreen({
             </div>
           </div>
 
-          <div className="mt-4 rounded-2xl bg-mist p-3.5">
+          <div className="mt-4 rounded-2xl bg-white/60 p-3.5 ring-1 ring-white">
             <p className="text-[11px] font-medium text-muted">Patient</p>
             <div className="mt-2 flex items-center gap-3">
               <span className="flex size-9 items-center justify-center rounded-full bg-primary-soft text-xs font-semibold text-primary">
@@ -409,7 +411,7 @@ export default function SessionScreen({
                   ? "border-[#f3d3a4] bg-[#fff6e8]"
                   : triage === "routine"
                     ? "border-success/30 bg-success-soft"
-                    : "border-line bg-white",
+                    : "border-white bg-white/60",
               )}
             >
               <p className="flex items-center gap-2 text-sm font-semibold text-ink">
@@ -457,7 +459,7 @@ export default function SessionScreen({
                       className={cn(
                         "flex items-start justify-between gap-2 rounded-lg px-2 py-1.5 text-[13px]",
                         fresh
-                          ? "bg-mist font-semibold text-ink"
+                          ? "bg-white/70 font-semibold text-ink"
                           : "text-primary",
                       )}
                     >
@@ -478,7 +480,7 @@ export default function SessionScreen({
             )}
           </div>
         </div>
-        <div className="shrink-0 border-t border-line/60 p-4">
+        <div className="shrink-0 border-t border-white/70 p-4">
           <button
             type="button"
             onClick={end}
@@ -490,9 +492,9 @@ export default function SessionScreen({
       </aside>
 
       {/* Centre: the doctor */}
-      <section className="relative flex min-h-0 flex-col items-center overflow-hidden rounded-3xl max-lg:h-[46vh] max-lg:bg-white/60">
+      <section className="relative flex min-h-0 flex-col items-center overflow-hidden rounded-3xl max-lg:h-[46vh] max-lg:glass">
         <div className="flex w-full items-center justify-between gap-3 px-2 pt-1">
-          <span className="rounded-full bg-white/80 px-3 py-1.5 text-xs text-slate">
+          <span className="hidden rounded-full bg-white/80 px-3 py-1.5 text-xs text-slate sm:inline">
             You&apos;re talking to an AI junior doctor
           </span>
           <a
@@ -595,8 +597,8 @@ export default function SessionScreen({
       </section>
 
       {/* Right: conversation */}
-      <section className="flex min-h-0 flex-col rounded-3xl bg-white">
-        <div className="flex items-center justify-between border-b border-line/60 px-5 py-4">
+      <section className="glass-strong flex min-h-0 flex-col rounded-3xl">
+        <div className="flex items-center justify-between border-b border-white/70 px-5 py-4">
           <h2 className="font-semibold text-ink">Conversation</h2>
           <span className="text-xs text-muted">Saved to your record</span>
         </div>
@@ -627,8 +629,8 @@ export default function SessionScreen({
                 className={cn(
                   "max-w-[85%] rounded-2xl px-4 py-3 text-[13.5px] leading-relaxed",
                   m.from === "doctor"
-                    ? "rounded-tl-sm bg-mist text-ink"
-                    : "rounded-tr-sm bg-primary text-white",
+                    ? "rounded-tl-sm bg-white/90 text-ink shadow-sm ring-1 ring-white"
+                    : "rounded-tr-sm bg-gradient-to-br from-primary to-primary-hover text-white shadow-[0_10px_24px_-14px_rgb(62_142_222/0.9)]",
                 )}
               >
                 {m.from === "doctor" ? <Rich text={m.text} /> : m.text}
@@ -643,7 +645,7 @@ export default function SessionScreen({
           ))}
           {state === "thinking" && (
             <p
-              className="flex w-fit gap-1 rounded-2xl rounded-tl-sm bg-mist px-4 py-4"
+              className="flex w-fit gap-1 rounded-2xl rounded-tl-sm bg-white/90 px-4 py-4 ring-1 ring-white"
               aria-label={`${doctor.short} is thinking`}
             >
               {[0, 1, 2].map((i) => (
@@ -679,7 +681,7 @@ export default function SessionScreen({
             e.preventDefault();
             send(input);
           }}
-          className="flex items-center gap-2 border-t border-line/60 p-3"
+          className="flex items-center gap-2 border-t border-white/70 p-3"
         >
           <input
             ref={inputRef}
@@ -694,7 +696,7 @@ export default function SessionScreen({
                   : "Type a message…"
             }
             aria-label="Message"
-            className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-mist/50 px-4 text-sm focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-primary/30 disabled:opacity-60"
+            className="h-11 min-w-0 flex-1 rounded-xl border border-white bg-white/70 px-4 text-sm focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-primary/30 disabled:opacity-60"
           />
           <button
             type="submit"
