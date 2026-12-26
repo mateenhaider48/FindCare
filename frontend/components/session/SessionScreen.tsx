@@ -211,46 +211,93 @@ export default function SessionScreen({
       setState("listening");
       return;
     }
+    // Everything added for this turn, so a failed turn can be taken back.
+    const before = current;
+    const added: number[] = [];
+    const push = (m: Omit<Msg, "id">) => {
+      const id = ++idRef.current;
+      added.push(id);
+      setMsgs((list) => [...list, { ...m, id }]);
+      return id;
+    };
     try {
-      const response = await fetch(`${API_URL}/api/conversations/${conversationId}/messages`, {
+      // The reply streams in as Server-Sent Events: who answers (and, on a
+      // referral, the GP's handover), then the reply piece by piece, then the
+      // saved and cleaned replies.
+      const response = await fetch(`${API_URL}/api/conversations/${conversationId}/messages/stream`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ content: text, specialty: doctor.specialty ?? null }),
       });
-      if (!response.ok) {
-        // The backend drops the unanswered message, so put it back in the box
-        // for the patient to send again.
+      if (!response.ok || !response.body) {
         const detail = (await response.json().catch(() => null))?.detail;
         throw new Error(typeof detail === "string" ? detail : "");
       }
-      const data = await response.json();
-      const replies: Reply[] = Array.isArray(data?.agent_messages)
-        ? data.agent_messages
-        : data?.agent_message
-          ? [data.agent_message]
-          : [{ content: "Sorry, I couldn't process that. Please try again." }];
-      // On a referral the GP's handover comes first, then the specialist,
-      // who takes over the consultation.
-      let speaking = current;
-      const added: Msg[] = [];
-      for (const r of replies) {
-        const who = r.specialty === undefined ? speaking : sessionDoctor(r.specialty);
-        if (who.name !== speaking.name) {
-          added.push({
-            id: ++idRef.current,
-            from: "handoff",
-            text: `${who.name} (${who.field}) joined the consultation`,
-            at: Date.now(),
-            doctor: who,
-          });
+
+      let who = current;
+      let live: number | null = null;
+      let streamed = "";
+      let replies: Reply[] | null = null;
+      let failure: string | null = null;
+
+      const handle = (event: string, data: Record<string, unknown>) => {
+        if (event === "doctor") {
+          const next = sessionDoctor(data.specialty as string);
+          if (typeof data.handoff === "string") {
+            push({ from: "doctor", text: data.handoff, at: Date.now(), doctor: who });
+          }
+          if (next.name !== who.name) {
+            push({ from: "handoff", text: `${next.name} (${next.field}) joined the consultation`, at: Date.now(), doctor: next });
+          }
+          who = next;
+          setCurrent(next);
+        } else if (event === "token") {
+          // Shown as it arrives, without markdown marks; replaced by the
+          // cleaned reply when the turn is saved.
+          streamed += String(data.text ?? "");
+          const shown = streamed.replace(/[*#_`]+/g, "");
+          if (live === null) {
+            live = push({ from: "doctor", text: shown, at: Date.now(), doctor: who });
+            setState("speaking");
+          } else {
+            const id = live;
+            setMsgs((list) => list.map((m) => (m.id === id ? { ...m, text: shown } : m)));
+          }
+        } else if (event === "done") {
+          replies = (data.agent_messages as Reply[]) ?? [];
+        } else if (event === "error") {
+          failure = typeof data.detail === "string" ? data.detail : "";
         }
-        speaking = who;
-        added.push({ id: ++idRef.current, from: "doctor", text: r.content, at: Date.now(), doctor: who });
+      };
+
+      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += value;
+        let cut: number;
+        while ((cut = buffer.indexOf("\n\n")) !== -1) {
+          const block = buffer.slice(0, cut);
+          buffer = buffer.slice(cut + 2);
+          const event = /^event: (.*)$/m.exec(block)?.[1];
+          const data = /^data: (.*)$/m.exec(block)?.[1];
+          if (event && data) handle(event, JSON.parse(data));
+        }
       }
-      setMsgs((m) => [...m, ...added]);
-      setCurrent(speaking);
-      const reply = replies.map((r) => r.content).join(" ");
+
+      if (failure !== null) throw new Error(failure);
+      const saved: Reply[] = replies ?? [];
+      const last = saved[saved.length - 1];
+      if (!last) throw new Error("");
+      if (live === null) {
+        push({ from: "doctor", text: last.content, at: Date.now(), doctor: who });
+      } else {
+        const id = live;
+        setMsgs((list) => list.map((m) => (m.id === id ? { ...m, text: last.content } : m)));
+      }
+      const reply = saved.map((r) => r.content).join(" ");
       setState("speaking");
       if (voiceRef.current) {
         // Listen again only once the doctor has finished talking.
@@ -259,6 +306,9 @@ export default function SessionScreen({
         later(() => setState("listening"), Math.min(5000, 1200 + reply.length * 20));
       }
     } catch (error) {
+      // Nothing of this turn was saved: take back what was shown for it.
+      setMsgs((m) => m.filter((x) => !added.includes(x.id)));
+      setCurrent(before);
       const detail = error instanceof Error && error.message ? error.message : "I'm having trouble reaching the clinic right now.";
       setMsgs((m) => [
         ...m,
