@@ -1,8 +1,8 @@
 
+from agents.app.conversation import latest_patient_message
 from agents.app.llm import fast_llm as llm
 from agents.app.schemas.state import MedicalState
 from agents.app.text import finalize_reply
-from langchain_core.messages import HumanMessage,AIMessage
 import time
 
 def response_node(state: MedicalState) -> dict:
@@ -11,13 +11,7 @@ def response_node(state: MedicalState) -> dict:
     specialist_response = state["final_response"]
 
     # Latest patient message
-    last_user_message = ""
-
-    for message in reversed(state["messages"]):
-        if isinstance(message, HumanMessage):
-            last_user_message = message.content
-            break
-
+    last_user_message = latest_patient_message(state["messages"])
 
     prompt = f"""
         You are a medical response formatting assistant for a Pakistani

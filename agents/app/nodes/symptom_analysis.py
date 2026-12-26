@@ -2,6 +2,7 @@
 import json
 import re
 
+from agents.app.conversation import format_conversation, latest_patient_message
 from agents.app.llm import fast_llm as llm
 from agents.app.schemas.state import MedicalState
 
@@ -53,12 +54,8 @@ def symptoms_extract_node(state: MedicalState) -> dict:
             "active_agent": f"{_fallback_specialty(state)}_agent",
         }
 
-    last_message = messages[-1].content
-
-    conversation_history = "\n".join(
-        f"{type(message).__name__}: {message.content}"
-        for message in messages
-    )
+    last_message = latest_patient_message(messages)
+    conversation_history = format_conversation(messages)
 
     prompt = f"""
 You are a medical intake and specialty-routing assistant.

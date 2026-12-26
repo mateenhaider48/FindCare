@@ -9,6 +9,7 @@ of in 37 copies.
 import time
 from typing import Callable
 
+from agents.app.conversation import format_conversation
 from agents.app.llm import llm
 from agents.app.nodes.triage import handoff_intro
 from agents.app.rag.rag import NO_REFERENCE_NOTE, search
@@ -77,8 +78,8 @@ Duration: {state.get("duration")}
 Severity: {state.get("severity")}
 Associated symptoms: {state.get("associated_symptoms")}
 
-Complete conversation:
-{state["messages"]}
+Conversation so far:
+{format_conversation(state["messages"])}
 
 Reference text from {profile.title} books:
 {reference}

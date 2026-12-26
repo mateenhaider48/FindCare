@@ -11,6 +11,7 @@ import re
 
 from langchain_core.messages import AIMessage
 
+from agents.app.conversation import latest_patient_message
 from agents.app.doctors import GENERAL_PHYSICIAN, doctor_name, field_of
 from agents.app.graph.routers import SPECIALTY_NODES
 from agents.app.schemas.state import MedicalState
@@ -22,13 +23,6 @@ _ROMAN_URDU = re.compile(
     r"din|haan|jee|ji|bukhar|sar|pait|seene)\b",
     re.IGNORECASE,
 )
-
-
-def _latest_patient_text(state: MedicalState) -> str:
-    for message in reversed(state.get("messages") or []):
-        if not isinstance(message, AIMessage):
-            return str(message.content)
-    return ""
 
 
 def _ready_to_refer(state: MedicalState) -> bool:
@@ -74,7 +68,7 @@ def triage_node(state: MedicalState) -> dict:
     if target != "general" and target in SPECIALTY_NODES and _ready_to_refer(state):
         return {
             "responder": target,
-            "handoff": referral_note(target, _latest_patient_text(state)),
+            "handoff": referral_note(target, latest_patient_message(state.get("messages"))),
         }
 
     return {"responder": "general", "handoff": None}
