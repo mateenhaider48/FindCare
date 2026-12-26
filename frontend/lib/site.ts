@@ -14,6 +14,7 @@ export const site = {
     session: "/session",
     doctors: "/doctors",
     history: "/history",
+    insights: "/insights",
     settings: "/settings",
   },
 } as const;

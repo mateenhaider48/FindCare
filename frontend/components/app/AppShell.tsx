@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { History, LayoutDashboard, LogOut, Phone, Settings, Stethoscope, Users } from "lucide-react";
+import { ChartNoAxesColumn, History, LayoutDashboard, LogOut, Phone, Settings, Stethoscope, Users } from "lucide-react";
 import AppBackdrop from "@/components/app/AppBackdrop";
 import Logo from "@/components/brand/Logo";
 import { signOut } from "@/lib/auth-client";
@@ -10,11 +10,12 @@ import { site } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
 const items = [
-  { label: "Dashboard", href: site.routes.dashboard, icon: LayoutDashboard },
-  { label: "Consultation", href: site.routes.consultation, icon: Stethoscope },
-  { label: "AI doctors", href: site.routes.doctors, icon: Users },
-  { label: "History", href: site.routes.history, icon: History },
-  { label: "Settings", href: site.routes.settings, icon: Settings },
+  { label: "Dashboard", short: "Home", href: site.routes.dashboard, icon: LayoutDashboard },
+  { label: "Consultation", short: "Consult", href: site.routes.consultation, icon: Stethoscope },
+  { label: "AI doctors", short: "Doctors", href: site.routes.doctors, icon: Users },
+  { label: "History", short: "History", href: site.routes.history, icon: History },
+  { label: "Insights", short: "Insights", href: site.routes.insights, icon: ChartNoAxesColumn },
+  { label: "Settings", short: "Settings", href: site.routes.settings, icon: Settings },
 ];
 
 export const initials = (name: string) =>
@@ -135,11 +136,11 @@ export default function AppShell({
       {/* Mobile: floating glass tab bar */}
       <nav
         aria-label="Main"
-        className="glass-strong fixed inset-x-3 bottom-3 z-20 grid grid-cols-4 rounded-3xl p-1.5 print:hidden lg:hidden"
+        className="glass-strong fixed inset-x-3 bottom-3 z-20 grid grid-cols-5 rounded-3xl p-1.5 print:hidden lg:hidden"
       >
         {items
           .filter((i) => i.href !== site.routes.settings)
-          .map(({ label, href, icon: Icon }) => {
+          .map(({ short, href, icon: Icon }) => {
             const on = active(href);
             return (
               <Link
@@ -147,12 +148,12 @@ export default function AppShell({
                 href={href}
                 aria-current={on ? "page" : undefined}
                 className={cn(
-                  "flex flex-col items-center gap-1 rounded-2xl py-2 text-[11px] font-medium transition-colors",
+                  "flex flex-col items-center gap-1 rounded-2xl py-2 text-[10.5px] font-medium transition-colors",
                   on ? "bg-white text-primary shadow-sm" : "text-muted",
                 )}
               >
                 <Icon className="size-5" />
-                {label.split(" ")[0]}
+                {short}
               </Link>
             );
           })}
