@@ -92,12 +92,23 @@ Write your next reply to the patient:
 
 
 def retrieval_query(state: MedicalState) -> str:
-    return f"""
-    Patient symptoms: {state.get("symptoms")}
-    Duration: {state.get("duration")}
-    Severity: {state.get("severity")}
-    Associated symptoms: {state.get("associated_symptoms")}
+    """What to look up: the symptoms in short English clinical words.
+
+    The books are English, and the embedding model matches English far
+    better than Roman Urdu (agents/eval: hit@4 0.89 vs 0.30), so the query is
+    built from what intake extracted in English, not from the patient's text.
     """
+    symptoms = list(dict.fromkeys(
+        (state.get("symptoms") or []) + (state.get("associated_symptoms") or [])
+    ))
+    if not symptoms:
+        return ""
+    query = ", ".join(symptoms)
+    if state.get("duration"):
+        query += f", for {state['duration']}"
+    if state.get("severity"):
+        query += f", {state['severity']}"
+    return query
 
 
 def make_specialist(specialty: str) -> Callable[[MedicalState], dict]:

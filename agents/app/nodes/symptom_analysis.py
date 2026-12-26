@@ -77,6 +77,9 @@ Return ONE valid JSON object with exactly these keys:
 }}
 
 Rules:
+- Write symptoms, duration, severity, associated_symptoms and red_flags in
+  short English clinical words (e.g. "chest pain", "2 weeks", "severe"),
+  whatever language the patient uses.
 - symptoms: main symptoms reported or clearly confirmed.
 - duration: string or null.
 - severity: string or null.

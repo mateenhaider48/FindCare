@@ -15,6 +15,8 @@ the patient's own Roman Urdu words:
   hit@4   share of cases with at least one relevant passage in the top 4
   p@4     share of the top 4 passages that are relevant
   mrr     1 / rank of the first relevant passage, averaged
+  noise   unrelated passages handed to the doctor per question (lower is
+          better: they cost tokens and can mislead)
 """
 
 import argparse
@@ -40,6 +42,7 @@ def score(texts: list[str], keywords: list[str]):
         "hit": float(any(rel)),
         "p": sum(rel) / K,
         "rr": 0.0 if first is None else 1 / (first + 1),
+        "noise": len(rel) - sum(rel),
     }
 
 
@@ -68,7 +71,8 @@ def main():
         print(
             f"{label:16s} hit@4={sum(r['hit'] for r in rows) / n:.2f}  "
             f"p@4={sum(r['p'] for r in rows) / n:.2f}  "
-            f"mrr={sum(r['rr'] for r in rows) / n:.2f}"
+            f"mrr={sum(r['rr'] for r in rows) / n:.2f}  "
+            f"noise={sum(r['noise'] for r in rows) / n:.2f}"
         )
 
 

@@ -18,7 +18,7 @@ embeddings = HuggingFaceEmbeddings(
 
 
 NO_REFERENCE_NOTE = (
-    "No specialty reference document is available for this field yet. "
+    "No reference passage matched this question. "
     "Rely only on well-established, general medical knowledge, stay cautious, "
     "and do not state anything you are unsure of."
 )
@@ -34,10 +34,18 @@ _FOLDERS = {"gynecology": "gynaecology"}
 _stores: dict[str, Chroma | None] = {}
 
 
-def search(specialty: str, query: str, k: int = 4) -> list[Document]:
-    """Top passages for a query from a specialty's book, [] if it has none.
+# Chroma's L2 distance above which a passage is too far from the question
+# to help. Measured on agents/eval: at 1.2 four in five relevant passages are
+# kept and four in five unrelated ones dropped. Depends on the embedding
+# model: measure again when it changes.
+MAX_DISTANCE = 1.2
 
-    The same search the specialist agents run, for agents/eval.
+
+def search(specialty: str, query: str, k: int = 4) -> list[Document]:
+    """Top passages for a query from a specialty's book.
+
+    Only passages close enough to the query count; [] when none are, or when
+    the specialty has no book. The same search the specialists run.
     """
     if specialty not in _stores:
         folder = _resolve(f"data/{_FOLDERS.get(specialty, specialty)}/chroma_db")
@@ -47,4 +55,10 @@ def search(specialty: str, query: str, k: int = 4) -> list[Document]:
             else None
         )
     store = _stores[specialty]
-    return store.similarity_search(query, k=k) if store and query else []
+    if not store or not query.strip():
+        return []
+    return [
+        doc
+        for doc, distance in store.similarity_search_with_score(query, k=k)
+        if distance <= MAX_DISTANCE
+    ]
