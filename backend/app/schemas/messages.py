@@ -2,6 +2,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from backend.app.schemas.common import UTCDateTime
 from backend.app.db.models.messages import MessageRole
 
 
@@ -17,7 +18,7 @@ class MessageResponse(BaseModel):
     conversation_id: int
     role: MessageRole
     content: str
-    created_at: datetime
+    created_at: UTCDateTime
 
     model_config = ConfigDict(
         from_attributes=True

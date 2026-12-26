@@ -129,8 +129,8 @@ def create_user_message(
     db.refresh(agent_message)
 
     return {
-        "user_message": user_message,
-        "agent_message": agent_message,
+        "user_message": MessageResponse.model_validate(user_message),
+        "agent_message": MessageResponse.model_validate(agent_message),
     }
 @router.get(
     "/{conversation_id}/messages",

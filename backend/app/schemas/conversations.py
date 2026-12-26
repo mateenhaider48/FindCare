@@ -1,5 +1,6 @@
 from datetime import datetime
 
+from backend.app.schemas.common import UTCDateTime
 from pydantic import BaseModel
 
 
@@ -10,8 +11,8 @@ class ConversationCreate(BaseModel):
 class ConversationResponse(BaseModel):
     id: int
     title: str | None
-    created_at: datetime
-    updated_at: datetime
+    created_at: UTCDateTime
+    updated_at: UTCDateTime
 
     class Config:
         from_attributes = True
