@@ -10,7 +10,10 @@ import time
 from typing import Callable
 
 from agents.app.conversation import format_conversation
+from agents.app.conversation import latest_patient_message
 from agents.app.llm import llm
+from agents.app.prompts import REPLY_STYLE
+from agents.app.text import finalize_reply
 from agents.app.nodes.triage import handoff_intro
 from agents.app.rag.rag import NO_REFERENCE_NOTE, search
 from agents.app.schemas.state import MedicalState
@@ -84,10 +87,9 @@ Conversation so far:
 Reference text from {profile.title} books:
 {reference}
 
-Write your next reply to the patient:
-- simple Roman Urdu if the patient writes Roman Urdu, otherwise the
-  patient's language; never Urdu or Hindi script
-- conversational and concise, no long lecture, no markdown
+{REPLY_STYLE}
+
+Write your next reply to the patient.
 """
 
 
@@ -128,7 +130,8 @@ def make_specialist(specialty: str) -> Callable[[MedicalState], dict]:
         start = time.perf_counter()
         response = llm.invoke(build_prompt(profile, state, reference, intro))
         print(f"[TIMING] {specialty} LLM: {time.perf_counter() - start:.2f}s")
-        return {"final_response": response.content}
+        reply = finalize_reply(response.content, latest_patient_message(state["messages"]))
+        return {"final_response": reply}
 
     specialist_agent.__name__ = f"{specialty}_agent"
     return specialist_agent

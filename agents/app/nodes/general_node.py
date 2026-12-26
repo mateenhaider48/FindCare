@@ -1,6 +1,8 @@
-from agents.app.conversation import format_conversation
+from agents.app.conversation import format_conversation, latest_patient_message
 from agents.app.doctors import GENERAL_PHYSICIAN
 from agents.app.llm import llm
+from agents.app.prompts import REPLY_STYLE
+from agents.app.text import finalize_reply
 from agents.app.schemas.state import MedicalState
 
 
@@ -53,10 +55,12 @@ Associated symptoms: {state.get("associated_symptoms")}
 Conversation so far:
 {format_conversation(state["messages"])}
 
-Write your next reply: simple Roman Urdu if the patient writes Roman Urdu,
-otherwise the patient's language; conversational and concise, no markdown.
+{REPLY_STYLE}
+
+Write your next reply to the patient.
 """
 
     response = llm.invoke(prompt)
 
-    return {"final_response": response.content}
+    reply = finalize_reply(response.content, latest_patient_message(state["messages"]))
+    return {"final_response": reply}
