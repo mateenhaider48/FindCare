@@ -9,9 +9,20 @@ from agents.app.schemas.state import MedicalState
 
 
 from agents.app.graph.routers import SPECIALTY_NODES
+from agents.app.specialists.profiles import PROFILES
 
 # Every specialty the router can send to a graph node.
 ALLOWED_SPECIALTIES = set(SPECIALTY_NODES)
+
+# What each specialty covers, so intake routes by meaning, not by name alone.
+SPECIALTY_GUIDE = "\n".join(
+    [
+        "- general: general medicine: fever, cough, cold, flu, body aches, "
+        "weakness, mild stomach upset, headache; greetings; unclear or "
+        "non-health messages",
+    ]
+    + [f"- {name}: {profile.scope}" for name, profile in sorted(PROFILES.items())]
+)
 
 
 def _fallback_specialty(state: MedicalState) -> str:
@@ -91,7 +102,11 @@ Rules:
 - For possible poisoning or overdose, choose toxicology or emergency_medicine
   according to the immediate concern.
 - For potentially life-threatening symptoms, prioritize emergency_medicine.
-- If the complaint does not clearly fit a specialty, choose general.
+- Choose the specialty whose field the main complaint belongs to, using
+  the descriptions below. A complaint that names an organ or a diagnosed
+  condition (kidneys, liver, pregnancy, a medicine, a lump) belongs to that
+  field. Choose general only for general-medicine complaints or when the
+  complaint does not clearly fit one field.
 - Use conversation history to understand short replies such as "haan",
   "nahi", "yehi", or answers to earlier questions.
 - Do not treat an assistant's question as a symptom confirmed by the patient.
@@ -99,8 +114,8 @@ Rules:
   confirms it or provides relevant new information.
 - Return JSON only, with no markdown or explanation.
 
-Allowed specialties:
-{", ".join(sorted(ALLOWED_SPECIALTIES))}
+Allowed specialties (name: what it covers):
+{SPECIALTY_GUIDE}
 
 Conversation history:
 {conversation_history}
