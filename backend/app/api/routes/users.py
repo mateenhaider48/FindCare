@@ -6,6 +6,7 @@ from firebase_admin import auth
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from backend.app.schemas.common import as_utc
 from backend.app.core.security import SESSION_COOKIE, get_current_user
 from backend.app.db.database import get_db
 from backend.app.db.models.users import User
@@ -148,5 +149,5 @@ def get_me(
     return {
         **_user_payload(current_user),
         "is_active": current_user.is_active,
-        "created_at": current_user.created_at,
+        "created_at": as_utc(current_user.created_at),
     }

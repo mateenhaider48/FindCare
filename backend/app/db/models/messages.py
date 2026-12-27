@@ -30,14 +30,24 @@ class Message(Base):
         index=True,
     )
 
+    # The migration made this a VARCHAR(20) holding "USER"/"AGENT", not a
+    # Postgres enum type; say so, or SQLAlchemy casts to a "messagerole" type
+    # that does not exist whenever it inserts several messages at once.
     role: Mapped[MessageRole] = mapped_column(
-        SQLEnum(MessageRole),
+        SQLEnum(MessageRole, native_enum=False, length=20),
         nullable=False,
     )
 
     content: Mapped[str] = mapped_column(
         Text,
         nullable=False,
+    )
+
+    # For agent replies: the specialty of the AI doctor who answered
+    # (e.g. "cardiology"). Null for patient messages and older replies.
+    specialty: Mapped[str | None] = mapped_column(
+        String(50),
+        nullable=True,
     )
 
     created_at: Mapped[datetime] = mapped_column(

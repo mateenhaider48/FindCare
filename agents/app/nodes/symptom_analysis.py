@@ -2,23 +2,35 @@
 import json
 import re
 
-from agents.app.llm import llm
+from agents.app.conversation import format_conversation, latest_patient_message
+from agents.app.llm import fast_llm as llm
+from agents.app.nodes.red_flag_check import find_red_flags
 from agents.app.schemas.state import MedicalState
 
 
-ALLOWED_SPECIALTIES = {
-    "cardiology", "neurology", "pulmonology", "gastroenterology",
-    "nephrology", "urology", "endocrinology", "dermatology",
-    "orthopedics", "rheumatology", "ophthalmology", "ent",
-    "gynecology", "pediatrics", "psychiatry", "hematology",
-    "oncology", "hepatology", "vascular_surgery",
-    "allergy_immunology", "infectious_disease", "neurosurgery",
-    "general", "obstetrics", "emergency_medicine", "general_surgery",
-    "clinical_psychology", "neonatology", "geriatrics", "andrology",
-    "addiction_medicine", "clinical_pharmacy", "sleep_medicine",
-    "pain_medicine", "toxicology", "nutrition", "rehabilitation",
-    "dentist",
-}
+from agents.app.graph.routers import SPECIALTY_NODES
+from agents.app.specialists.profiles import PROFILES
+
+# Every specialty the router can send to a graph node.
+ALLOWED_SPECIALTIES = set(SPECIALTY_NODES)
+
+# What each specialty covers, so intake routes by meaning, not by name alone.
+SPECIALTY_GUIDE = "\n".join(
+    [
+        "- general: general medicine: fever, cough, cold, flu, body aches, "
+        "weakness, mild stomach upset, headache; greetings; unclear or "
+        "non-health messages",
+    ]
+    + [f"- {name}: {profile.scope}" for name, profile in sorted(PROFILES.items())]
+)
+
+
+def _fallback_specialty(state: MedicalState) -> str:
+    """The patient's chosen doctor's specialty, else the last one, else general."""
+    for specialty in (state.get("preferred_specialty"), state.get("specialty")):
+        if isinstance(specialty, str) and specialty in ALLOWED_SPECIALTIES:
+            return specialty
+    return "general"
 
 
 def _parse_json(content: str) -> dict:
@@ -45,21 +57,17 @@ def _string_list(value) -> list[str]:
     ))
 
 
-def symptoms_extract_node(state: MedicalState) -> dict:
+def _extract(state: MedicalState) -> dict:
     messages = state.get("messages", [])
 
     if not messages:
         return {
-            "specialty": state.get("specialty") or "general",
-            "active_agent": state.get("active_agent") or "general_agent",
+            "specialty": _fallback_specialty(state),
+            "active_agent": f"{_fallback_specialty(state)}_agent",
         }
 
-    last_message = messages[-1].content
-
-    conversation_history = "\n".join(
-        f"{type(message).__name__}: {message.content}"
-        for message in messages
-    )
+    last_message = latest_patient_message(messages)
+    conversation_history = format_conversation(messages)
 
     prompt = f"""
 You are a medical intake and specialty-routing assistant.
@@ -80,6 +88,9 @@ Return ONE valid JSON object with exactly these keys:
 }}
 
 Rules:
+- Write symptoms, duration, severity, associated_symptoms and red_flags in
+  short English clinical words (e.g. "chest pain", "2 weeks", "severe"),
+  whatever language the patient uses.
 - symptoms: main symptoms reported or clearly confirmed.
 - duration: string or null.
 - severity: string or null.
@@ -91,7 +102,11 @@ Rules:
 - For possible poisoning or overdose, choose toxicology or emergency_medicine
   according to the immediate concern.
 - For potentially life-threatening symptoms, prioritize emergency_medicine.
-- If the complaint does not clearly fit a specialty, choose general.
+- Choose the specialty whose field the main complaint belongs to, using
+  the descriptions below. A complaint that names an organ or a diagnosed
+  condition (kidneys, liver, pregnancy, a medicine, a lump) belongs to that
+  field. Choose general only for general-medicine complaints or when the
+  complaint does not clearly fit one field.
 - Use conversation history to understand short replies such as "haan",
   "nahi", "yehi", or answers to earlier questions.
 - Do not treat an assistant's question as a symptom confirmed by the patient.
@@ -99,10 +114,17 @@ Rules:
   confirms it or provides relevant new information.
 - Return JSON only, with no markdown or explanation.
 
-Allowed specialties:
-{", ".join(sorted(ALLOWED_SPECIALTIES))}
+Allowed specialties (name: what it covers):
+{SPECIALTY_GUIDE}
 
-Conversation history:
+Already recorded from earlier turns (do not repeat these, even in other
+words; add only what is new):
+Symptoms: {state.get("symptoms") or []}
+Duration: {state.get("duration")}
+Severity: {state.get("severity")}
+Associated symptoms: {state.get("associated_symptoms") or []}
+
+Conversation history (latest messages):
 {conversation_history}
 
 Latest patient message:
@@ -116,8 +138,8 @@ Latest patient message:
     # This fallback is NOT an emergency assessment.
     if not data or not isinstance(data.get("is_emergency"), bool):
         return {
-            "specialty": state.get("specialty") or "general",
-            "active_agent": state.get("active_agent") or "general_agent",
+            "specialty": _fallback_specialty(state),
+            "active_agent": f"{_fallback_specialty(state)}_agent",
             "is_emergency": state.get("is_emergency", False),
         }
 
@@ -147,6 +169,12 @@ Latest patient message:
     specialty = specialty.strip().lower()
     if specialty not in ALLOWED_SPECIALTIES:
         specialty = "general"
+    if specialty == "general" and (old_symptoms or extracted_symptoms):
+        # Symptoms that point to no particular field: stay with the doctor the
+        # patient chose, if they chose one. With no symptoms at all (a
+        # greeting) the general node greets and asks what is wrong instead of
+        # a specialist guessing at symptoms the patient never mentioned.
+        specialty = _fallback_specialty(state)
 
     duration = data.get("duration")
     if not isinstance(duration, str) or not duration.strip():
@@ -172,3 +200,19 @@ Latest patient message:
         "specialty": specialty,
         "active_agent": f"{specialty}_agent",
     }
+
+
+def symptoms_extract_node(state: MedicalState) -> dict:
+    """LLM intake, with the fixed red-flag check on top.
+
+    A clear warning sign in the patient's latest message makes it an
+    emergency even if the LLM missed it or could not be reached.
+    """
+    result = _extract(state)
+    flags = find_red_flags(latest_patient_message(state.get("messages")))
+    if flags:
+        result["is_emergency"] = True
+        result["red_flags"] = list(dict.fromkeys(
+            (result.get("red_flags") or state.get("red_flags") or []) + flags
+        ))
+    return result
